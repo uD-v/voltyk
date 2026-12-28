@@ -140,7 +140,7 @@
     };
     const ident = () => pk().t === 'id' ? tk[p++].v : fail(`Очікувалася назва, а стоїть «${pk().v}»`);
     const isType = (n = 0) => pk(n).t === 'id' && (pk(n).v in TY || QUAL.has(pk(n).v) || pk(n).v in classes || pk(n).v in structs || pk(n).v in enums || pk(n).v === 'struct');
-    function type() {
+    function type(ptrOk) {
       let st = false, u = false, b = null, lng = 0, seen = false;
       while (pk().t === 'id') {
         const v = pk().v;
@@ -158,9 +158,9 @@
       if (lng && b !== 'F') b = u ? 'M' : 'L';
       else if (u) b = b === 'C' ? 'Y' : b === 'I' || !w32 ? 'U' : 'M';
       if (!b) { if (seen) b = TY.int; else fail(`Невідомий тип «${pk().v}»`); }
-      if (is('*')) { if (b !== 'C') fail('Вказівники (*) не підтримуються'); p++; eat('const'); b = 'S'; }
+      let ptr = false; if (ptrOk && is('*')) { p++; ptr = true; } else if (is('*')) { if (b !== 'C') fail('Вказівники (*) не підтримуються'); p++; eat('const'); b = 'S'; }
       if (is('&')) { if (b in RANK) fail('Посилання (&) на числа не підтримуються'); p++; }
-      return { t: T(b), st };
+      return { t: T(b), st, ptr };
     }
     function dims() { const d = []; while (eat('[')) { d.push(is(']') ? null : expr()); need(']'); } return d; }
     function init() {
@@ -198,7 +198,7 @@
         if (o.v === '&') { p++; return unary(); }
         if (o.v === '++' || o.v === '--') { p++; return { k: 'inc', op: o.v[0], pre: true, e: unary(), l: o.l }; }
         if (o.v === '*') fail('Вказівники (*) не підтримуються');
-        if (o.v === '(' && isType(1)) { let j = 1; while (isType(j)) j++; if (is('*', j)) j++; if (is(')', j)) { p++; const t = type().t; need(')'); return { k: 'cast', t, e: unary(), l: o.l }; } }
+        if (o.v === '(' && isType(1)) { let j = 1; while (isType(j)) j++; if (is('*', j)) j++; if (is(')', j)) { p++; const y = type(true); need(')'); return y.ptr ? { k: 'ptr', e: unary(), l: o.l } : { k: 'cast', t: y.t, e: unary(), l: o.l }; } }
       }
       return postfix();
     }
@@ -355,11 +355,11 @@
     function binop(o, ta, tb, a2) { // обидва операнди на стеку, числові
       let t = prom(ta, tb);
       if (o === '/') { if (t.b === 'F') em('DIV', 'F'); else em('IDIV', t.b); return t; }
-      if ('%&|^<<>>'.includes(o)) { if (t.b === 'F') fail(o === '%' ? 'Остачу % можна брати лише від цілих чисел' : 'Побітові дії працюють лише з цілими числами'); if (o === '<<' || o === '>>') t = prom(ta, T('I')); }
+      if (['%', '&', '|', '^', '<<', '>>'].includes(o)) { if (t.b === 'F') fail(o === '%' ? 'Остачу % можна брати лише від цілих чисел' : 'Побітові дії працюють лише з цілими числами'); if (o === '<<' || o === '>>') t = prom(ta, T('I')); }
       if (/^([=!<>]=|<|>)$/.test(o)) { em(BOP[o]); return T('B'); }
       em(BOP[o], t.b); return t;
     }
-    function callArgs(args) { return args.map(a => { if (a.k === 'var' && fns.has(a.n) && !find(a.n)) { em('PUSH', fns.get(a.n).i); return 'fn'; } const t = cx(a); if (t.b === 'V') fail('Функція нічого не повертає, її не можна передати'); return t.d ? (t.b === 'C' ? 'S' : 'arr') : t.b; }); }
+    function callArgs(args) { return args.map(a => { if (a.k === 'var' && fns.has(a.n) && !find(a.n)) { em('PUSH', fns.get(a.n).i); return 'fn'; } const t = cx(a); if (t.b === 'V') fail('Функція нічого не повертає, її не можна передати'); return t.d ? (t.b === 'C' ? 'S' : 'a' + t.b) : t.b; }); }
     function cx(e) {
       if (e.l) line = e.l;
       switch (e.k) {
@@ -416,6 +416,7 @@
           if (!isNum(ta) || !isNum(tb)) fail(`Дія «${e.op}» працює лише з числами`, e.l);
           cx(e.a); cx(e.b); line = e.l; return binop(e.op, ta, tb);
         }
+        case 'ptr': return cx(e.e); // (uint8_t *)buf: масив передаємо як є
         case 'cast': { const t = cx(e.e); conv(t, e.t, e.l); return e.t; }
         case 'sizeof': { const S = { B: 1, C: 1, Y: 1, I: 2, U: 2, L: 4, M: 4, F: 4, S: 6 }, t = e.e.k === 'ty' ? e.e.t : typeOf(e.e); em('PUSH', (t.d || []).reduce((a, b) => a * b, 1) * (S[t.b] || 2)); return T('U'); }
         case 'call': {

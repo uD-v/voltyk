@@ -96,7 +96,7 @@ export function createApp({ db, cfg, log = console }) {
   const sameSite = req => { const o = req.headers.origin; if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return false; if (!o) return true; if (cfg.origin) return o === cfg.origin; try { return new URL(o).host === req.headers.host; } catch { return false; } };
 
   const server = createServer(async (req, res) => {
-    const h = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': CSP, 'Cross-Origin-Opener-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' }; for (const k in h) res.setHeader(k, h[k]);
+    const h = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': CSP, 'Cross-Origin-Opener-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=()' }; for (const k in h) res.setHeader(k, h[k]);
     const send = (status, o) => { const b = JSON.stringify(o); res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(b) }); res.end(b); };
     try {
       const path = (req.url || '/').split('?')[0];

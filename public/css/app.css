@@ -125,3 +125,6 @@ ol.st li.now{color:var(--ink);font-weight:500}ol.st li.now::before{background:va
 .mi small{color:var(--soft);font-weight:400;margin-left:8px}
 #boot{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#1c56a6;color:#fff;font-weight:600;z-index:20}
 #boot img{width:84px;height:84px}
+.val{display:flex;gap:6px;margin-top:4px}.val input{flex:1;width:0;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:16px}#prop .val select{width:92px;margin:0}
+#prop{max-height:calc(100dvh - 90px);overflow:auto}
+#view:focus{outline:none}.kb #view:focus{outline:3px solid var(--yel)}

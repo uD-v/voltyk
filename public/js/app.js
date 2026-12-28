@@ -9,7 +9,7 @@
   const ser = P => ({ name: P.name, parts: P.parts.map(({ id, type, x, z, r, props, code }) => ({ id, type, x, z, r, props: { ...props }, ...(code !== undefined ? { code } : {}) })), wires: P.wires.map(w => ({ id: w.id, a: [...w.a], b: [...w.b], c: w.c })), solder: (P.solder || []).map(s => [...s]) });
   function sane(o) { // перевіряємо чужий або збережений текст
     if (!o || !Array.isArray(o.parts) || !Array.isArray(o.wires)) return null; const ids = new Set(), num = v => Number.isFinite(+v) ? Math.max(-90, Math.min(110, Math.round(+v))) : 0;
-    const parts = o.parts.filter(p => p && DEFS[p.type] && !ids.has(String(p.id)) && ids.add(String(p.id))).slice(0, 200).map(p => { const d = DEFS[p.type], props = { ...(d.def || {}) }; for (const q of d.props || []) { const v = p.props && p.props[q.k]; if (v === undefined) continue; if (q.type === 'select') { if (String(v) in q.opts) props[q.k] = v; } else if (Number.isFinite(+v)) props[q.k] = Math.max(q.min, Math.min(q.max, +v)); } return { id: String(p.id), type: p.type, x: num(p.x), z: num(p.z), r: num(p.r) & 3, props, ...(d.mcu ? { code: String(p.code ?? DEFAULT) } : {}) }; });
+    const parts = o.parts.filter(p => p && DEFS[p.type] && !ids.has(String(p.id)) && ids.add(String(p.id))).slice(0, 200).map(p => { if (p.type === 'cap' && p.props && p.props.c <= 0.1) p = { ...p, type: 'ccap' }; /* колись кераміка була різновидом електроліту */ const d = DEFS[p.type], props = { ...(d.def || {}) }; for (const q of d.props || []) { const v = p.props && p.props[q.k]; if (v === undefined) continue; if (q.type === 'select') { if (String(v) in q.opts) props[q.k] = v; } else if (Number.isFinite(+v)) props[q.k] = Math.max(q.min, Math.min(q.max, +v)); } return { id: String(p.id), type: p.type, x: num(p.x), z: num(p.z), r: num(p.r) & 3, props, ...(d.mcu ? { code: String(p.code ?? DEFAULT) } : {}) }; });
     const by = new Map(parts.map(p => [p.id, p])), okE = e => Array.isArray(e) && by.has(String(e[0])) && DEFS[by.get(String(e[0])).type].pins[e[1]];
     return { name: String(o.name || 'Без назви').slice(0, 80), parts, wires: o.wires.filter(w => w && okE(w.a) && okE(w.b)).slice(0, 400).map((w, i) => ({ id: 'w' + i, a: [String(w.a[0]), +w.a[1]], b: [String(w.b[0]), +w.b[1]], c: /^#[0-9a-f]{6}$/i.test(w.c) ? w.c : '#2f6fd6' })), solder: (Array.isArray(o.solder) ? o.solder : []).filter(s => Array.isArray(s) && by.has(String(s[0])) && DEFS[by.get(String(s[0])).type].solder && s[1] >= 0 && s[1] < 432 && s[2] >= -1 && s[2] < 432).slice(0, 2000).map(s => [String(s[0]), s[1] | 0, s[2] | 0]) };
   }
@@ -42,13 +42,15 @@
   /* ---------- моделі на столі ---------- */
   const V3 = new Map(), W3 = new Map(); let HM = new Map();
   const elev = p => DEFS[p.type].plug ? (plugged(p, HM) ? 3.3 : 1.6) : 0;
-  const keyOf = p => p.type + '|' + (p.props.c ?? '') + '|' + (p.props.r ?? '');
+  const keyOf = MD.key;
   const footC = new Map();
   function foot(p) { // габарит деталі на столі
     if (!footC.has(p.type)) { const m = MD.build({ type: p.type, props: { ...(DEFS[p.type].def || {}) }, s: {} }); const b = new T.Box3(); m.g.updateMatrixWorld(true); m.g.traverse(o => { if (o.isMesh) b.expandByObject(o); }); footC.set(p.type, [b.min.x, b.max.x, b.min.z, b.max.z]); }
     const [a, b, c, d] = footC.get(p.type), q = [rot(a, c, p.r), rot(b, d, p.r)]; return [p.x + Math.min(q[0][0], q[1][0]), p.x + Math.max(q[0][0], q[1][0]), p.z + Math.min(q[0][1], q[1][1]), p.z + Math.max(q[0][1], q[1][1])];
   }
-  function pinW(p, i) { const [x, z] = pinPos(p, i), d = DEFS[p.type]; return new T.Vector3(x, d.plug ? elev(p) + 0.1 : d.pinY, z); }
+  // виводи з дробовими координатами (клеми) в отвори не стають, до них ідуть лише дроти
+  const air = q => q.x % 1 !== 0;
+  function pinW(p, i) { const [x, z] = pinPos(p, i), d = DEFS[p.type]; return new T.Vector3(x, d.plug ? elev(p) + (d.pins[i].y || 0.1) : d.pinY, z); }
   const place = p => { const v = V3.get(p.id); if (v) { v.g.position.set(p.x, elev(p), p.z); v.g.rotation.y = -p.r * Math.PI / 2; } };
   function dispose(g) { g.traverse(o => { if (o.isMesh && o.userData.own) o.geometry.dispose(); }); }
   function wireMesh(w) {
@@ -99,14 +101,14 @@
   function marks() {
     over.clear(); if (sel && part(sel)) { const b = foot(part(sel)), y = DEFS[part(sel).type].plug ? elev(part(sel)) + 0.2 : 0.2, pt = [[b[0] - 0.6, b[2] - 0.6], [b[1] + 0.6, b[2] - 0.6], [b[1] + 0.6, b[3] + 0.6], [b[0] - 0.6, b[3] + 0.6]].map(([x, z]) => new T.Vector3(x, y, z)); for (const k of [0, 0.12, 0.24]) { const l = new T.LineLoop(new T.BufferGeometry().setFromPoints(pt.map(v => v.clone().setY(y + k))), MK.sel); l.renderOrder = 9; over.add(l); } }
     if (sel && P.wires.some(w => w.id === sel)) { const w = P.wires.find(x => x.id === sel); [w.a, w.b].forEach(e => over.add(ring(pinW(part(e[0]), e[1]), MK.hover))); }
-    if (drag && drag.on && DEFS[drag.p.type].plug) { const n = netlist(P); DEFS[drag.p.type].pins.forEach((q, i) => { const [x, z] = pinPos(drag.p, i), h = HM.has(x + ',' + z); over.add(ring(new T.Vector3(x, 3.4, z), h ? MK.good : MK.bad)); }); }
+    if (drag && drag.on && DEFS[drag.p.type].plug) { const n = netlist(P); DEFS[drag.p.type].pins.forEach((q, i) => { if (air(q)) return; const [x, z] = pinPos(drag.p, i), h = HM.has(x + ',' + z); over.add(ring(new T.Vector3(x, 3.4, z), h ? MK.good : MK.bad)); }); }
     if (wireA) over.add(ring(pinW(part(wireA[0]), wireA[1]), MK.good)); if (hover && part(hover[0])) over.add(ring(pinW(part(hover[0]), hover[1]), MK.hover));
     if (tmpWire) over.add(tmpWire); if (sim && sim.meter) sim.meter.pts.forEach((q, i) => { if (part(q[0])) over.add(probe(pinW(part(q[0]), q[1]), i ? '#22252b' : '#d8322b', i ? -1 : 1, i ? -4 : 4)); }); dirty = true;
   }
 
   /* ---------- зміни ---------- */
   const snap = () => JSON.stringify(ser(P));
-  function setProject(o, opt = {}) { stop(true); P = o; sel = wireA = hover = tmpWire = null; const mt = sim && sim.meter; sim = new Sim(P); sim.onSerial = serial; sim.onWarn = (id, m) => toast(m, true, id); if (mt && opt.keep) { sim.meter = mt; mt.pts = mt.pts.filter(q => part(q[0])); sim.build(); } saved = snap(); store.set('last', ser(P)); footerSync(); sync(); if (opt.fit !== false) fit(); }
+  function setProject(o, opt = {}) { stop(true); P = o; sel = wireA = hover = tmpWire = null; const mt = sim && sim.meter; sim = new Sim(P); sim.onSerial = serial; sim.onAudio = stream; sim.onWarn = (id, m) => toast(m, true, id); if (mt && opt.keep) { sim.meter = mt; mt.pts = mt.pts.filter(q => part(q[0])); sim.build(); } saved = snap(); store.set('last', ser(P)); footerSync(); sync(); if (opt.fit !== false) fit(); }
   function commit() { const s = snap(); if (s === saved) return; undo.push(saved); if (undo.length > 80) undo.shift(); redo.length = 0; saved = s; store.set('last', ser(P)); hist(); lessonTick(); }
   function hist() { $('#undo').disabled = !undo.length; $('#redo').disabled = !redo.length; }
   function travel(a, b) { if (!a.length) return; b.push(saved); setProject(JSON.parse(a.pop()), { fit: false, keep: true }); hist(); props(); }
@@ -121,7 +123,7 @@
       const F = pl.map(foot);
       for (const b of bs) for (const row of [-3, -4, -5, -2, -1, 2, 3, 4, 5, -6]) for (let x = b.x - 32; x <= b.x + 32; x++) {
         p.x = x; p.z = b.z + row; const s = new Map(); let ok = true;
-        d.pins.forEach((q, i) => { const k = pinPos(p, i).join(), h = HM.get(k); if (!h || busy.has(k)) { ok = false; return; } const st = h.p.id + (DEFS[h.p.type].pins[h.i].b || '#' + h.i); if (/[+-]$/.test(st)) { ok = false; return; } if (s.has(st) && s.get(st) !== (q.b || i)) ok = false; s.set(st, q.b || i); });
+        d.pins.forEach((q, i) => { if (air(q)) return; const k = pinPos(p, i).join(), h = HM.get(k); if (!h || busy.has(k)) { ok = false; return; } const st = h.p.id + (DEFS[h.p.type].pins[h.i].b || '#' + h.i); if (/[+-]$/.test(st)) { ok = false; return; } if (s.has(st) && s.get(st) !== (q.b || i)) ok = false; s.set(st, q.b || i); });
         if (ok && !F.some(f => over2(f, foot(p)))) return true;
       }
     }
@@ -142,7 +144,7 @@
   function pickRoom(e) { setRay(e); const h = ray.intersectObjects(sc.children, true).find(o => o.object.isMesh); return h && h.object.userData.hot; }
   const pv = new T.Vector3();
   function pickPin(e, max = e.pointerType === 'touch' ? 26 : 15, only) {
-    let best = null, bd = max; for (const p of P.parts) { const d = DEFS[p.type]; if (only && !d.solder) continue; if (d.plug && plugged(p, HM)) continue; const y = d.plug ? elev(p) + 0.1 : d.pinY; for (let i = 0; i < d.pins.length; i++) { const [x, z] = pinPos(p, i); pv.set(x, y, z).project(cam); const q = Math.hypot((pv.x + 1) / 2 * innerWidth - e.clientX, (1 - pv.y) / 2 * innerHeight - e.clientY); if (q < bd - (d.board ? 0 : -1.5)) { bd = q; best = [p.id, i]; } } } return best;
+    let best = null, bd = max; for (const p of P.parts) { const d = DEFS[p.type]; if (only && !d.solder) continue; const inn = d.plug && plugged(p, HM); if (inn && !d.pins.some(air)) continue; for (let i = 0; i < d.pins.length; i++) { if (inn && !air(d.pins[i])) continue; const y = d.plug ? elev(p) + (d.pins[i].y || 0.1) : d.pinY, [x, z] = pinPos(p, i); pv.set(x, y, z).project(cam); const q = Math.hypot((pv.x + 1) / 2 * innerWidth - e.clientX, (1 - pv.y) / 2 * innerHeight - e.clientY); if (q < bd - (d.board ? 0 : -1.5)) { bd = q; best = [p.id, i]; } } } return best;
   }
   function pinText([id, i]) { const p = part(id), d = DEFS[p.type], q = d.pins[i]; if (d.board) { const m = /^([TB])([+-])/.exec(q.n), on = P.parts.find(o => plugged(o, HM) && DEFS[o.type].pins.some((_, k) => pinPos(o, k).join() === pinPos(p, i).join())); let s = m ? `шина ${m[2] === '+' ? '+' : '−'} ${m[1] === 'T' ? 'вгорі' : 'внизу'}` : `отвір ${q.n}`; if (on) { const k = DEFS[on.type].pins.findIndex((_, k) => pinPos(on, k).join() === pinPos(p, i).join()); s = `${DEFS[on.type].name}: ${DEFS[on.type].pins[k].n} (${q.n})`; } if (d.solder && !joints(P).has(id + '.' + i)) s += ', не припаяно'; return s; } return `${d.name}: ${q.n.replace(/^(GND|3V3)\d/, '$1')}`; }
   const tip = $('#tip'); function showTip(e, s) { tip.hidden = !s; if (s) { tip.textContent = s; tip.style.left = Math.max(90, Math.min(innerWidth - 90, e.clientX)) + 'px'; tip.style.top = e.clientY + 'px'; } }
@@ -196,6 +198,8 @@
   }
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', e => e.preventDefault()); cv.addEventListener('pointerleave', () => { tip.hidden = true; });
   cv.addEventListener('wheel', e => { e.preventDefault(); goal = null; const k = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022), h = onPlane(e, 0), n = clampD(view.d * k); if (h && Math.abs(h.x) < 150 && Math.abs(h.z) < 120) { const f = 1 - n / view.d; view.x += (h.x - view.x) * f; view.z += (h.z - view.z) * f; } view.d = n; camUpd(); }, { passive: false });
+  // рамку фокуса на сцені показуємо лише тим, хто ходить клавіатурою
+  addEventListener('keydown', e => { if (e.key === 'Tab') document.body.classList.add('kb'); }, true); addEventListener('pointerdown', () => document.body.classList.remove('kb'), true);
   addEventListener('keydown', e => {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return; const k = e.code, c = e.ctrlKey || e.metaKey;
     if (c && k === 'KeyZ') { e.preventDefault(); e.shiftKey ? travel(redo, undo) : travel(undo, redo); } else if (c && k === 'KeyY') { e.preventDefault(); travel(redo, undo); } else if (c || e.altKey) return;
@@ -229,12 +233,15 @@
     if (w) { el.innerHTML = `${X}<h2>Дріт</h2><p class="note">${esc(pinText(w.a))} → ${esc(pinText(w.b))}</p><div id="cols">${COL.map(c => `<button style="background:${c}" data-c="${c}" aria-label="Колір" aria-pressed="${c === w.c}"></button>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn" id="pd">Прибрати дріт</button></div>`; el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { w.c = b.dataset.c; changed(x => x === w); props(); }); }
     else {
       const d = DEFS[p.type]; if (el.dataset.id === p.id && el.contains(document.activeElement) && document.activeElement.type === 'range') return; el.dataset.id = p.id;
-      el.innerHTML = `${X}<h2>${d.name}</h2><p class="note">${d.desc}</p><div id="live"></div>${(d.props || []).map(q => `<label>${q.label}${q.type === 'range' ? `<output>${p.props[q.k]} ${q.unit}</output><input type="range" id="pr-${q.k}" data-k="${q.k}" min="${q.min}" max="${q.max}" step="${q.step}" value="${p.props[q.k]}">` : `<select id="pr-${q.k}" data-k="${q.k}">${Object.entries(q.opts).map(([v, n]) => [v, n]).sort((a, b) => q.k === 'r' || q.k === 'c' && p.type === 'cap' ? a[0] - b[0] : 0).map(([v, n]) => `<option value="${v}"${String(p.props[q.k]) === v ? ' selected' : ''}>${n}</option>`).join('')}</select>`}</label>`).join('')}<div class="row" style="margin-top:12px">${d.mcu ? '<button class="btn main" id="pc">Код</button>' : ''}${d.press ? '<button class="btn main" id="pp">Натиснути</button>' : ''}<button class="btn" id="pr">Повернути</button><button class="btn" id="pd">Прибрати</button></div>`;
-      el.querySelectorAll('[data-k]').forEach(i => { const q = d.props.find(x => x.k === i.dataset.k); i.oninput = () => { p.props[q.k] = isNaN(+i.value) ? i.value : +i.value; if (q.type === 'range') i.previousElementSibling.textContent = `${i.value} ${q.unit}`; dirty = true; if (!sim.running && sim.meter) sim.build(); if (q.type === 'select') { if (p.s) p.s.burnt = false; changed(() => false); } }; i.onchange = commit; });
+      el.innerHTML = `${X}<h2>${d.name}</h2><p class="note">${d.desc}</p><div id="live"></div>${d.note ? `<p class="note">${esc(d.note(p))}</p>` : ''}${(d.props || []).map(q => `<label>${q.label}${q.type === 'value' ? valueField(q, +p.props[q.k]) : q.type === 'range' ? `<output>${p.props[q.k]} ${q.unit}</output><input type="range" id="pr-${q.k}" data-k="${q.k}" min="${q.min}" max="${q.max}" step="${q.step}" value="${p.props[q.k]}">` : `<select id="pr-${q.k}" data-k="${q.k}">${Object.entries(q.opts).sort((a, b) => a[0] - b[0] || 0).map(([v, n]) => `<option value="${v}"${String(p.props[q.k]) === v ? ' selected' : ''}>${n}</option>`).join('')}</select>`}</label>`).join('')}<div class="row" style="margin-top:12px">${d.mcu ? '<button class="btn main" id="pc">Код</button>' : ''}${d.press ? '<button class="btn main" id="pp">Натиснути</button>' : ''}<button class="btn" id="pr">Повернути</button><button class="btn" id="pd">Прибрати</button></div>`;
+      el.querySelectorAll('.val').forEach(w => { const q = d.props.find(x => x.k === w.dataset.v), i = w.querySelector('input'), u = w.querySelector('select'), set = () => { const n = parseFloat(i.value.replace(/\s/g, '').replace(',', '.')); if (n > 0) { p.props[q.k] = +Math.max(q.min, Math.min(q.max, n * q.units[u.value][1])).toPrecision(6); changed(() => false); } props(); }; i.onchange = set; u.onchange = set; i.onkeydown = e => { if (e.key === 'Enter') i.blur(); }; });
+      el.querySelectorAll('[data-k]').forEach(i => { const q = d.props.find(x => x.k === i.dataset.k); i.oninput = () => { p.props[q.k] = isNaN(+i.value) ? i.value : +i.value; if (q.type === 'range') i.previousElementSibling.textContent = `${i.value} ${q.unit}`; dirty = true; if (!sim.running && sim.meter) sim.build(); if (q.type === 'select') { if (p.s) p.s.burnt = false; changed(() => false); props(); } }; i.onchange = commit; });
       if (d.mcu) $('#pc').onclick = () => { brdId = p.id; openP('code'); }; if (d.press) { const b = $('#pp'); b.onpointerdown = () => { p.s.down = true; dirty = true; }; b.onpointerup = b.onpointerleave = b.onblur = () => { p.s.down = false; dirty = true; }; b.onkeydown = e => { if (/Enter| /.test(e.key)) p.s.down = true; }; b.onkeyup = () => { p.s.down = false; }; } $('#pr').onclick = () => rotate(p); live();
     }
     $('#pd').onclick = () => del(sel); $('#px').onclick = () => { sel = null; props(); marks(); };
   }
+  // поле «число + одиниця»: показуємо в найбільшій одиниці, де значення не менше за 1
+  function valueField(q, v) { let k = 0; q.units.forEach((u, i) => { if (v >= u[1] * 0.9999) k = i; }); return `<span class="val" data-v="${q.k}"><input id="pr-${q.k}" type="text" inputmode="decimal" autocomplete="off" value="${String(+(v / q.units[k][1]).toPrecision(6)).replace('.', ',')}"><select id="pu-${q.k}" aria-label="Одиниця">${q.units.map((u, i) => `<option value="${i}"${i === k ? ' selected' : ''}>${u[0]}</option>`).join('')}</select></span>`; }
   function live() { const p = part(sel), l = $('#live'); if (!p || !l) return; const t = sim.running && p.s ? p.s.info || '' : ''; if (l.textContent !== t) l.textContent = t; }
 
   // тестер і підказки інструментів
@@ -274,7 +281,19 @@
   // звук
   let ac, osc = new Map(); function audio() { if (ac || !sound) return; try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { } } const hush = () => { osc.forEach(o => o.g.gain.value = 0); };
   function hiss(len, f, vol) { if (!ac || !sound) return; const n = Math.floor(ac.sampleRate * len), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n); const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; q.type = 'bandpass'; q.frequency.value = f; g.gain.value = vol; s.connect(q).connect(g).connect(ac.destination); s.start(); }
-  function beep() { if (!ac) return; for (const p of P.parts) if (p.type === 'buzzer') { const f = sound && sim.running && p.s.freq || 0; let o = osc.get(p.id); if (!o) { if (!f) continue; const n = ac.createOscillator(), g = ac.createGain(); n.type = 'square'; g.gain.value = 0; n.connect(g).connect(ac.destination); n.start(); o = { n, g }; osc.set(p.id, o); } if (f) o.n.frequency.setTargetAtTime(f, ac.currentTime, 0.003); o.g.gain.setTargetAtTime(f ? 0.035 : 0, ac.currentTime, 0.006); } }
+  // потік звуку з I2S: шматки по 40 мс стають у чергу один за одним
+  const spk = new Map(); function stream(id, f, rate) { if (!ac || !sound || rate < 8000) return; let q = spk.get(id); if (!q || q.rate !== rate) spk.set(id, q = { rate, buf: [], n: 0, next: 0 }); q.buf.push(f); q.n += f.length; }
+  function pour() { for (const q of spk.values()) { if (!sound) { q.buf = []; q.n = 0; continue; } if (q.n < q.rate * 0.04) continue; const b = ac.createBuffer(1, q.n, q.rate), d = b.getChannelData(0); let i = 0; for (const f of q.buf) { d.set(f, i); i += f.length; } q.buf = []; q.n = 0; const t = ac.currentTime; if (q.next < t + 0.01) q.next = t + 0.07; if (q.next > t + 0.6) continue; const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 0.45; s.buffer = b; s.connect(g).connect(ac.destination); s.start(q.next); q.next += b.duration; } }
+  // справжній мікрофон для INMP441: лише коли його вибрано і схема працює
+  let mic = null; async function micOn() {
+    if (mic) return; const me = mic = { off: false }; try {
+      audio(); if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); if (me.off) { st.getTracks().forEach(t => t.stop()); return; }
+      const an = ac.createAnalyser(); an.fftSize = 8192; const src = ac.createMediaStreamSource(st); src.connect(an); Object.assign(me, { st, src, an, tmp: new Float32Array(8192), last: ac.currentTime, data: { buf: new Float32Array(ac.sampleRate), w: 0, r: 0, rate: ac.sampleRate } });
+    } catch { if (!me.off) toast('Браузер не дав доступу до мікрофона. Дозвольте його в налаштуваннях сайту або виберіть інший звук', true); }
+  }
+  function micOff() { if (!mic) return; mic.off = true; if (mic.st) { mic.st.getTracks().forEach(t => t.stop()); mic.src.disconnect(); } mic = null; if (sim) sim.mic = null; }
+  function micTick() { const want = sim.running && P.parts.some(p => p.type === 'inmp441' && p.props.src === 'mic'); if (!want) { micOff(); return; } if (!mic) micOn(); if (!mic || !mic.an) return; const t = ac.currentTime, n = Math.min(8192, Math.round((t - mic.last) * ac.sampleRate)); if (n < 1) return; mic.last = t; mic.an.getFloatTimeDomainData(mic.tmp); const d = mic.data; for (let i = 8192 - n; i < 8192; i++) d.buf[d.w++ % d.buf.length] = mic.tmp[i]; sim.mic = d; }
+  function beep() { if (!ac) return; pour(); for (const p of P.parts) if (p.type === 'buzzer' || p.type === 'speaker') { const f = sound && sim.running && p.s.freq || 0; let o = osc.get(p.id); if (!o) { if (!f) continue; const n = ac.createOscillator(), g = ac.createGain(); n.type = 'square'; g.gain.value = 0; n.connect(g).connect(ac.destination); n.start(); o = { n, g }; osc.set(p.id, o); } if (f) o.n.frequency.setTargetAtTime(f, ac.currentTime, 0.003); o.g.gain.setTargetAtTime(f ? 0.035 : 0, ac.currentTime, 0.006); } }
 
   // перевірка
   function checkOpen() { const l = check(P, sim.running || sim.warns.size ? sim : null), b = $('#cbody'); b.innerHTML = l.length ? l.map((q, i) => `<button class="iss" data-i="${i}">${q.id && part(q.id) ? `<b>${DEFS[part(q.id).type].name}</b>` : ''}${esc(q.m)}</button>`).join('') + '<p class="note">Торкніться зауваження, щоб побачити деталь на столі.</p>' : '<p style="padding:4px 4px 10px"><b>Помилок не видно.</b> Живлення є, ніжки підключені, скетч збирається. Запускайте.</p>'; b.querySelectorAll('.iss').forEach(x => x.onclick = () => { const id = l[x.dataset.i].id; if (id && part(id)) { sel = id; const p = part(id), f = foot(p); marks(); fly({ ...view, x: (f[0] + f[1]) / 2 + (innerWidth > 720 ? 8 : 0), z: (f[2] + f[3]) / 2, d: 70 }); } }); }
@@ -357,7 +376,7 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (goal) { let m = 0; for (const k in goal) { const d = goal[k] - view[k]; view[k] += d * Math.min(1, dt * 7); m = Math.max(m, Math.abs(d) / (k === 'a' || k === 'e' ? 0.01 : 1)); } if (m < 0.1) { Object.assign(view, goal); goal = null; } camUpd(); }
-    if (smoke.length) smokeStep(dt);
+    if (smoke.length) smokeStep(dt); micTick();
     if (sim.running) { lag = Math.min(60, lag + dt * 1000); const t0 = performance.now(); while (lag >= 1) { sim.tick(); lag--; if (performance.now() - t0 > 14) { lag = 0; break; } } dirty = true; beep(); }
     if (now - lt > 120) { lt = now; if (sim.meter) meterText(); else if (mtLast !== 'off') meterText(); if (sim.running) { live(); if (lesson) lessonTick(); } if (logD) { logD = false; const at = out.scrollHeight - out.scrollTop - out.clientHeight < 40; out.textContent = log; if (at) out.scrollTop = out.scrollHeight; } }
     if (dirty) { dirty = false; for (const p of P.parts) V3.get(p.id).upd(sim.running && !!p.s); laptop(now); rn.render(sc, cam); }

@@ -328,6 +328,64 @@ void loop() {
 }
 `, parts: [['b', 'bb830', [8, 0], 0], ['e', 'esp32s3', 'b24'], ['p', 'pot', 'h30', 0, { v: 60 }]],
       wires: [['a24', 'T+24', R], ['a3', 'T-3', K], ['T+40', 'B+40', R], ['T-41', 'B-41', K], ['j30', 'B-30', K], ['j34', 'B+34', R], ['f32', 'a21', Gn]] },
+    { name: 'Мелодія через I2S', desc: 'ESP32-S3 рахує звук, MAX98357A підсилює, динамік грає. Увімкніть колонки.', tag: 'звук', code: `#include <ESP_I2S.h>
+
+const int BCLK = 5, LRC = 4, DOUT = 6;
+const int RATE = 16000;
+
+I2SClass i2s;
+int notes[] = {523, 659, 784, 1047, 784, 659, 523, 0};
+
+void setup() {
+  i2s.setPins(BCLK, LRC, DOUT);
+  i2s.begin(I2S_MODE_STD, RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO);
+}
+
+void play(int freq, int ms) {
+  int16_t buf[80];
+  float phase = 0, step = TWO_PI * freq / RATE;
+  int blocks = ms / 5;                       // 80 відліків = 5 мс
+  for (int b = 0; b < blocks; b++) {
+    float volume = 9000.0 * (blocks - b) / blocks;   // звук згасає
+    for (int i = 0; i < 80; i++) {
+      buf[i] = sin(phase) * volume;
+      phase += step;
+      if (phase > TWO_PI) phase -= TWO_PI;
+    }
+    i2s.write((uint8_t *)buf, sizeof(buf));
+  }
+}
+
+void loop() {
+  for (int i = 0; i < 8; i++) play(notes[i], 280);
+}
+`, parts: [['b', 'bb830', [8, 0], 0], ['e', 'esp32s3', 'b24'], ['m', 'max98357', 'b34'], ['s', 'speaker', [44, -24], 1]],
+      wires: [['a4', 'T+4', R], ['a3', 'T-3', K], ['c40', 'T+40', R], ['c39', 'T-39', K], ['a20', 'c35', Bl], ['a21', 'c34', Y], ['a19', 'c36', Gn], ['m.+', 's.+', R], ['m.−', 's.−', K]] },
+    { name: 'Шумомір', desc: 'INMP441 слухає кімнату, а світлодіод на платі показує гучність. Можна ввімкнути ваш мікрофон.', tag: 'звук', code: `#include <ESP_I2S.h>
+
+const int SCK_PIN = 5, WS = 4, SD_PIN = 6;
+
+I2SClass i2s;
+int32_t buf[128];
+
+void setup() {
+  Serial.begin(115200);
+  i2s.setPins(SCK_PIN, WS, -1, SD_PIN);
+  i2s.begin(I2S_MODE_STD, 16000, I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO);
+}
+
+void loop() {
+  int32_t peak = 0;
+  for (int k = 0; k < 8; k++) {
+    int n = i2s.readBytes((char *)buf, sizeof(buf)) / 4;
+    for (int i = 0; i < n; i++) peak = max(peak, abs(buf[i] >> 16));
+  }
+  int level = constrain(map(peak, 0, 16000, 0, 255), 0, 255);
+  rgbLedWrite(RGB_BUILTIN, level, 255 - level, 0);   // від зеленого до червоного
+  Serial.println(peak);
+}
+`, parts: [['b', 'bb830', [8, 0], 0], ['e', 'esp32s3', 'b24'], ['m', 'inmp441', 'd32', 0, { src: 'beat', a: 60 }]],
+      wires: [['a24', 'T+24', R], ['a3', 'T-3', K], ['a32', 'T-32', K], ['T-41', 'B-41', K], ['T+40', 'B+40', R], ['j32', 'B-32', K], ['j33', 'B+33', R], ['a20', 'a34', Bl], ['a21', 'a33', Y], ['a19', 'j34', Gn]] },
     { name: 'ESP8266: Wi-Fi і термометр', desc: 'D1 mini підключається до імітації Wi-Fi й показує дані на OLED.', tag: 'ESP', code: `#include <ESP8266WiFi.h>
 #include <Adafruit_SSD1306.h>
 #include <DHT.h>
@@ -389,8 +447,8 @@ void loop() {
     { name: 'Навіщо резистор', desc: 'Вимірюємо струм тестером', load: 0, steps: [
       { t: 'На столі готове «Блимання». Запустіть його і подивіться, як світить світлодіод.', ok: (P, S) => S.running() },
       { t: 'Візьміть «Тестер» і торкніться двох ніжок резистора. На ньому близько 2,6 В, коли світлодіод горить.', ok: (P, S) => S.metered('res') },
-      { t: 'Натисніть «Зупинити», потім на резистор і виберіть опір 1 кОм.', ok: P => P.parts.some(p => p.type === 'res' && +p.props.r === 1000) },
-      { t: 'Запустіть знову: світло тьмяніше, бо струм упав приблизно до 3 мА. Резистор обмежує струм, і тому світлодіод не згорає.', ok: (P, S) => S.running() && P.parts.some(p => p.type === 'res' && +p.props.r === 1000) }] },
+      { t: 'Натисніть «Зупинити», потім на резистор і поставте опір 1 кОм.', ok: P => P.parts.some(p => p.type === 'res' && Math.abs(p.props.r - 1000) < 1) },
+      { t: 'Запустіть знову: світло тьмяніше, бо струм упав приблизно до 3 мА. Резистор обмежує струм, і тому світлодіод не згорає.', ok: (P, S) => S.running() && P.parts.some(p => p.type === 'res' && Math.abs(p.props.r - 1000) < 1) }] },
     { name: 'Змінюємо програму', desc: 'Швидкість блимання і монітор порту', load: 0, steps: [
       { t: 'Відкрийте «Код». Функція setup() виконується один раз, а loop() повторюється без кінця.', ok: (P, S) => S.panel() === 'code' },
       { t: 'Замініть обидва delay(500) на delay(100). Так пауза триватиме 0,1 секунди.', ok: P => P.parts.some(p => p.code && (p.code.match(/delay\s*\(\s*100\s*\)/g) || []).length >= 2) },

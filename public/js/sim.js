@@ -6,8 +6,22 @@
   const row = (names, x0, z, dx = 1) => names.map((n, i) => ({ n, x: x0 + i * dx, z }));
   const bond = (pins, g) => pins.map(p => { for (const k in g) if (g[k].includes(p.n)) p.b = k; return p; });
   const range = (k, label, min, max, step, unit) => ({ k, label, type: 'range', min, max, step, unit });
+  // число з одиницями: значення зберігаємо в базовій одиниці
+  const value = (k, label, min, max, units) => ({ k, label, type: 'value', min, max, units });
   const select = (k, label, opts) => ({ k, label, type: 'select', opts });
-  const fmtR = r => r >= 1e6 ? r / 1e6 + ' МОм' : r >= 1e3 ? r / 1e3 + ' кОм' : r + ' Ом';
+  const num = v => String(+v.toPrecision(4)).replace('.', ',');
+  const fmtR = r => r >= 1e6 ? num(r / 1e6) + ' МОм' : r >= 1e3 ? num(r / 1e3) + ' кОм' : num(r) + ' Ом';
+  const fmtC = c => c >= 0.1 ? num(c) + ' мкФ' : c >= 1e-4 ? num(c * 1e3) + ' нФ' : num(c * 1e6) + ' пФ';
+  const OHM = [['Ом', 1], ['кОм', 1e3], ['МОм', 1e6]], FAR = [['пФ', 1e-6], ['нФ', 1e-3], ['мкФ', 1]];
+  // справжній опір трохи відрізняється від написаного, але в кожного резистора лишається сталим
+  const spread = id => { let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); return ((h ^ h >>> 15) >>> 0) / 2147483648 - 1; };
+  const realR = p => p.props.r * (1 + spread(p.id) * 0.8 * (+(p.props.tol ?? 5)) / 100);
+  // кольорові смуги: 4 смуги показують дві значущі цифри, 5 і 6 — три
+  const BANDS = ['чорний', 'коричневий', 'червоний', 'оранжевий', 'жовтий', 'зелений', 'синій', 'фіолетовий', 'сірий', 'білий', 'золотий', 'сріблястий'], TOLB = { 10: 11, 5: 10, 2: 2, 1: 1, 0.5: 5, 0.25: 6, 0.1: 7 };
+  function bands(props) {
+    const n = +(props.bands ?? 4), dg = n === 4 ? 2 : 3, r = +props.r; let e = Math.floor(Math.log10(r) + 1e-9) - dg + 1, m = Math.round(r / 10 ** e); if (m >= 10 ** dg) { m = Math.round(m / 10); e++; } while (e < -2) { m = Math.round(m / 10); e++; } while (e > 9) { m *= 10; e--; }
+    const l = [...String(m).padStart(dg, '0')].map(Number); l.push(e >= 0 ? e : e === -1 ? 10 : 11, TOLB[props.tol ?? 5]); if (n === 6) l.push(1); return { l, shown: m * 10 ** e };
+  }
   function breadboard(cols) {
     const p = [], o = Math.floor(cols / 2);
     for (let c = 1; c <= cols; c++) {
@@ -67,7 +81,7 @@
         const cur = ((m.lvl[i] ? H : 0) - (c.v(n) - g)) / 25; const a = LOW(m, 'c' + i, Math.abs(cur), 0.05);
         if (a > 0.04) c.warn(p, `Вивід ${pinName(p, i)} перевантажено: ${Math.round(a * 1000)} мА, а можна до 40`);
       }
-      const amp = (k, e, q) => c.n(p, k) === -2 ? 0 : (e - (c.v(c.n(p, k)) - g)) / q, a = LOW(m, 'c5', Math.max(usb || p.s.reg ? amp('5V', 5, 0.25) : 0, amp('3V3', 3.3, 0.6)), 0.03); p.s.led = LOW(m, 'lb', +!!m.lvl[m.mc.led] ^ +!!(m.mc.ledInv && m.mode[m.mc.led] === 1), 0.02);
+      const amp = (k, e, q) => c.n(p, k) === -2 ? 0 : (e - (c.v(c.n(p, k)) - g)) / q, a = LOW(m, 'supply', Math.max(usb || p.s.reg ? amp('5V', 5, 0.25) : 0, amp('3V3', 3.3, 0.6)), 0.03); p.s.led = LOW(m, 'lb', +!!m.lvl[m.mc.led] ^ +!!(m.mc.ledInv && m.mode[m.mc.led] === 1), 0.02);
       if (a > 1.2) c.warn(p, 'Коротке замикання: живлення з’єднано з GND майже напряму. Перевірте дроти');
     }
   };
@@ -97,6 +111,17 @@
     buzzer: { name: 'Зумер', desc: 'пасивний або активний', cat: 'light', plug: true, pins: row(['+', '−'], -1, 0, 2), def: { k: 'passive' }, props: [select('k', 'Тип', { passive: 'пасивний, грає tone()', active: 'активний, пищить сам' })],
       stamp(p, c) { c.R(c.n(p, '+'), c.n(p, '−'), 150); },
       post(p, c) { const v = c.v(c.n(p, '+')) - c.v(c.n(p, '−')), a = LOW(p.s, 'a', Math.abs(v), 0.02); p.s.freq = a < 0.6 ? 0 : p.props.k === 'active' ? (a > 2 ? 2300 : 0) : c.tone(p, ['+', '−']); p.s.info = p.s.freq ? Math.round(p.s.freq) + ' Гц' : 'тихо'; } },
+    speaker: { name: 'Динамік 4 Ом, 3 Вт', desc: 'грає через підсилювач MAX98357A', cat: 'light', pins: row(['+', '−'], -1, 11, 2), pinY: 1.6,
+      stamp(p, c) { c.R(c.n(p, '+'), c.n(p, '−'), 4); },
+      post(p, c) { const v = c.v(c.n(p, '+')) - c.v(c.n(p, '−')), a = LOW(p.s, 'a', Math.abs(v), 0.02); p.s.freq = a > 0.15 ? c.tone(p, ['+', '−']) : 0; p.s.lvl = (p.s.lvl || 0) * 0.985; const k = Math.max(p.s.lvl, p.s.freq ? Math.min(1, a / 2) : 0); p.s.info = k > 0.004 ? `гучність ${Math.round(Math.min(1, k) * 100)} %` : 'тихо'; if (Math.abs(LOW(p.s, 'dc', v, 0.4)) > 1.5) c.warn(p, 'На динамік іде постійна напруга: він лише гріється. Потрібен звуковий сигнал'); } },
+    max98357: { name: 'Підсилювач MAX98357A', desc: 'I2S, моно, до 3 Вт', cat: 'light', plug: true, pins: [...row(['LRC', 'BCLK', 'DIN', 'GAIN', 'SD', 'GND', 'VIN'], -3, 0), { n: '+', x: -0.5, z: -7.5, y: 1.8 }, { n: '−', x: 0.5, z: -7.5, y: 1.8 }], need: ['LRC', 'BCLK', 'DIN', 'GND', 'VIN', '+', '−'],
+      note: () => 'GAIN вільний: 9 дБ, на GND: 12 дБ, на VIN: 6 дБ. SD на GND вимикає звук.',
+      stamp(p, c) { const g = c.n(p, 'GND'), v = c.n(p, 'VIN'); c.R(v, g, 5 / (0.003 + 0.5 * Math.min(1, p.s.lvl || 0))); c.R(c.n(p, 'SD'), v, 1e6); c.R(c.n(p, 'GAIN'), g, 1e7); },
+      post(p, c) { const g = c.v(c.n(p, 'GND')), v = LOW(p.s, 'vp', c.v(c.n(p, 'VIN')) - g, 0.004), at = k => c.n(p, k) === -2 ? null : c.v(c.n(p, k)) - g, sd = at('SD'), gn = at('GAIN'); if (v < -1) c.warn(p, 'Живлення підключено навпаки: поміняйте VIN і GND'); if (v > 5.7) c.warn(p, `Для MAX98357A забагато вольтів: ${v.toFixed(1)}, а можна до 5,5`);
+        p.s.on = v > 2.4 && !(sd !== null && sd < 0.16); p.s.ch = sd === null ? 'mix' : sd > 1.4 ? 'L' : sd > 0.77 ? 'R' : 'mix'; p.s.gain = gn === null ? 9 : gn < 0.4 ? 12 : gn > v - 0.6 ? 6 : 9; p.s.lvl = (p.s.lvl || 0) * 0.985; p.s.info = v <= 2.4 ? 'немає живлення' : !p.s.on ? 'вимкнено через SD' : p.s.lvl > 0.004 ? 'грає' : 'чекає на I2S'; } },
+    inmp441: { name: 'Мікрофон INMP441', desc: 'цифровий, I2S, 3,3 В', cat: 'light', plug: true, pins: [...row(['L/R', 'WS', 'SCK'], -1, -2), ...row(['GND', 'VDD', 'SD'], -1, 2)], need: ['L/R', 'WS', 'SCK', 'SD', 'GND', 'VDD'], def: { src: 'tone', f: 440, a: 40 }, props: [select('src', 'Що чути в кімнаті', { quiet: 'тиша', tone: 'рівний тон', beat: 'плескання в долоні', noise: 'шум', mic: 'ваш мікрофон' }), range('f', 'Висота тону', 50, 4000, 10, 'Гц'), range('a', 'Гучність', 0, 100, 1, '%')],
+      note: p => p.props.src === 'mic' ? 'Звук обробляється лише у вашому браузері й нікуди не надсилається.' : 'L/R на GND: лівий канал, на VDD: правий.',
+      stamp(p, c) { c.R(c.n(p, 'VDD'), c.n(p, 'GND'), 2300); }, post(p, c) { const g = c.v(c.n(p, 'GND')), v = LOW(p.s, 'vp', c.v(c.n(p, 'VDD')) - g, 0.004); p.s.on = v > 1.6; if (v < -1) c.warn(p, 'Живлення підключено навпаки: поміняйте VDD і GND'); if (v > 3.75) c.warn(p, `INMP441 живиться лише від 3,3 В, а отримав ${v.toFixed(1)}: згорить`); p.s.ch = c.n(p, 'L/R') !== -2 && c.v(c.n(p, 'L/R')) - g > 1.6 ? 'R' : 'L'; p.s.lvl = (p.s.lvl || 0) * 0.99; p.s.info = !p.s.on ? 'немає живлення' : p.s.used ? `слухає, ${p.s.ch === 'L' ? 'лівий' : 'правий'} канал` : 'скетч його не читає'; } },
     neo8: { name: 'Стрічка WS2812', desc: '8 кольорових світлодіодів', cat: 'light', pins: [['GND', -11, -1, 'g'], ['5V', -11, 1, 'v'], ['DIN', -11, 0], ['GND2', 11, -1, 'g'], ['5V2', 11, 1, 'v'], ['DOUT', 11, 0]].map(([n, x, z, b]) => ({ n, x, z, b })), pinY: 1, pads: true, neo: 8, ...mod('5V', 'GND', 120, 3.5) },
     neo16: { name: 'Кільце WS2812', desc: '16 кольорових світлодіодів', cat: 'light', pins: [['GND', -4, 11], ['5V', -8, 8], ['DIN', 0, 12], ['DOUT', 4, 11]].map(([n, x, z]) => ({ n, x, z })), pinY: 1, pads: true, neo: 16, ...mod('5V', 'GND', 80, 3.5) },
 
@@ -142,10 +167,14 @@
     bat6: bat('Чотири батарейки AA', '6 В', 6, 0.8, [-1, 13, 2]),
     liion: bat('Акумулятор 18650', '3,7 В', 3.7, 0.1, [-1, 15, 2]),
 
-    res: { name: 'Резистор', desc: 'від 10 Ом до 1 МОм', cat: 'pass', plug: true, pins: row(['1', '2'], -2, 0, 4), def: { r: 220 }, props: [select('r', 'Опір', Object.fromEntries([10, 47, 100, 220, 330, 470, 1000, 2200, 4700, 10000, 22000, 47000, 100000, 220000, 1000000].map(r => [r, fmtR(r)])))],
-      stamp(p, c) { c.R(c.n(p, '1'), c.n(p, '2'), +p.props.r); }, post(p, c) { const v = c.v(c.n(p, '1')) - c.v(c.n(p, '2')), i = v / p.props.r, w = LOW(p.s, 'w', v * i, 0.05); LOW(p.s, 'i', i, 0.05); p.s.info = `${(Math.abs(p.s.i) * 1000).toFixed(2)} мА`; if (w > 0.4) c.warn(p, `Резистор гріється: ${w.toFixed(1)} Вт, а розрахований на 0,25`); } },
-    cap: { name: 'Конденсатор', desc: 'електролітичний, має полярність', cat: 'pass', plug: true, pins: row(['+', '−'], 0, 0), def: { c: 100 }, props: [select('c', 'Ємність', { 0.1: '0,1 мкФ', 1: '1 мкФ', 10: '10 мкФ', 47: '47 мкФ', 100: '100 мкФ', 470: '470 мкФ', 1000: '1000 мкФ' })],
-      stamp(p, c) { const C = p.props.c * 1e-6; c.V(c.n(p, '+'), c.n(p, '−'), p.s.v || 0, Math.max(0.05, c.dt / C)); }, post(p, c) { if (c.dt < 1e-4) return; p.s.v = c.v(c.n(p, '+')) - c.v(c.n(p, '−')); p.s.info = p.s.v.toFixed(2) + ' В'; if (p.s.v < -1.5 && p.props.c >= 1) c.warn(p, 'Полярність конденсатора переплутано'); } },
+    res: { name: 'Резистор', desc: 'будь-який опір, допуск і смуги', cat: 'pass', plug: true, pins: row(['1', '2'], -2, 0, 4), def: { r: 220, tol: 5, bands: 4 }, props: [value('r', 'Опір', 0.1, 1e8, OHM), select('tol', 'Допуск', { 10: '±10 %', 5: '±5 %', 2: '±2 %', 1: '±1 %', 0.5: '±0,5 %', 0.25: '±0,25 %', 0.1: '±0,1 %' }), select('bands', 'Кількість смуг', { 4: '4 смуги', 5: '5 смуг', 6: '6 смуг' })],
+      note: p => { const b = bands(p.props); return `${fmtR(+p.props.r)} ±${num(+(p.props.tol ?? 5))} %, насправді ${fmtR(realR(p))}. Смуги: ${b.l.map(i => BANDS[i]).join(', ')}.${Math.abs(b.shown / p.props.r - 1) > 1e-6 ? ` Стількома смугами точніше не покажеш, вони означають ${fmtR(b.shown)}.` : ''}`; },
+      stamp(p, c) { c.R(c.n(p, '1'), c.n(p, '2'), realR(p)); }, post(p, c) { const v = c.v(c.n(p, '1')) - c.v(c.n(p, '2')), i = v / realR(p), w = LOW(p.s, 'w', v * i, 0.05); LOW(p.s, 'i', i, 0.05); p.s.info = `${(Math.abs(p.s.i) * 1000).toFixed(2)} мА`; if (w > 0.4) c.warn(p, `Резистор гріється: ${w.toFixed(1)} Вт, а розрахований на 0,25`); } },
+    ccap: { name: 'Керамічний конденсатор', desc: 'без полярності', cat: 'pass', plug: true, pins: row(['1', '2'], 0, 0), def: { c: 0.1 }, props: [value('c', 'Ємність', 1e-6, 100, FAR)], note: p => fmtC(+p.props.c),
+      stamp(p, c) { c.V(c.n(p, '1'), c.n(p, '2'), p.s.v || 0, Math.max(0.05, c.dt / (p.props.c * 1e-6))); }, post(p, c) { if (c.dt < 1e-4) return; p.s.v = c.v(c.n(p, '1')) - c.v(c.n(p, '2')); p.s.info = p.s.v.toFixed(2) + ' В'; if (Math.abs(p.s.v) > 50) c.warn(p, 'Забагато вольтів для керамічного конденсатора: до 50 В'); } },
+    cap: { name: 'Електролітичний конденсатор', desc: 'будь-яка ємність, має полярність', cat: 'pass', plug: true, pins: row(['+', '−'], 0, 0), def: { c: 100, v: 25 }, props: [value('c', 'Ємність', 0.1, 47000, [['нФ', 1e-3], ['мкФ', 1]]), select('v', 'Робоча напруга', { 6.3: '6,3 В', 10: '10 В', 16: '16 В', 25: '25 В', 35: '35 В', 50: '50 В', 100: '100 В' })],
+      note: p => `Заряд при ${num(+(p.props.v ?? 25))} В: ${num(p.props.c * (p.props.v ?? 25) / 1000)} мКл`,
+      stamp(p, c) { const C = p.props.c * 1e-6; c.V(c.n(p, '+'), c.n(p, '−'), p.s.v || 0, Math.max(0.05, c.dt / C)); }, post(p, c) { if (c.dt < 1e-4) return; p.s.v = c.v(c.n(p, '+')) - c.v(c.n(p, '−')); p.s.info = p.s.v.toFixed(2) + ' В'; if (p.s.v > (p.props.v ?? 25) * 1.02) c.warn(p, `Конденсатор розрахований на ${num(+(p.props.v ?? 25))} В, а на ньому ${p.s.v.toFixed(1)} В: може здутися`); if (p.s.v < -1.5) c.warn(p, 'Полярність конденсатора переплутано'); } },
     diode: { name: 'Діод 1N4007', desc: 'смужка — катод', cat: 'pass', plug: true, pins: row(['A', 'K'], -2, 0, 4), stamp(p, c) { c.D(p, 'd', c.n(p, 'A'), c.n(p, 'K'), 0.7, 0.3); }, post(p) { p.s.info = `${((p.s.di || 0) * 1000).toFixed(1)} мА`; } },
     npn: { name: 'Транзистор 2N2222', desc: 'NPN: емітер, база, колектор', cat: 'pass', plug: true, pins: row(['E', 'B', 'C'], -1, 0),
       stamp(p, c) { c.Q(p, c.n(p, 'B'), c.n(p, 'C'), c.n(p, 'E')); }, post(p) { p.s.info = ['закритий', 'частково відкритий', 'відкритий'][p.s.q || 0]; } },
@@ -274,15 +303,35 @@
       for (const p of this.mcus) {
         const m = p.m; if (!m || !m.vm || m.dead) continue;
         if (!p.s.pw) { m.off = true; m.tone.fill(0); continue; }
-        if (m.off) { m.off = false; for (const k of ['mode', 'out', 'lvl']) m[k].fill(0); m.pwm.fill(-1); m.isr = []; m.servo = []; p.s.rgb = null; m.vm = new Cpp.VM(m.vm.p, m); m.vm.t = T; } // подали живлення: скетч стартує спочатку
+        if (m.off) { m.off = false; for (const k of ['mode', 'out', 'lvl']) m[k].fill(0); m.pwm.fill(-1); m.isr = []; m.servo = []; m.i2s = null; p.s.rgb = null; m.vm = new Cpp.VM(m.vm.p, m); m.vm.t = T; } // подали живлення: скетч стартує спочатку
         for (let i = 0; i < m.mc.np; i++) { if (m.tend[i] && T > m.tend[i]) { m.tone[i] = 0; m.tend[i] = 0; } }
         try {
           for (const q of m.isr) if (q) { const v = read(m, q.pin); if (v !== q.last) { const go = q.mode === 1 || (q.mode === 3 && v) || (q.mode === 2 && !v); q.last = v; if (go) m.vm.interrupt(q.fn); } }
           m.vm.run(T);
         } catch (e) { if (!(e instanceof Cpp.CErr)) throw e; m.dead = true; this.onSerial(p, `\n[рядок ${e.line}] ${e.message}\n`); this.warn(p.id, `Скетч зупинився, рядок ${e.line}: ${e.message}`); }
+        if (m.i2s) this.play(m);
         for (let i = 0; i < m.mc.np; i++) { if (m.tone[i]) { m.lvl[i] ^= 1; } else if (m.pwm[i] >= 0) { m.acc[i] += m.pwm[i]; if (m.acc[i] >= 255) { m.acc[i] -= 255; m.lvl[i] = 1; } else m.lvl[i] = 0; } else m.lvl[i] = m.out[i]; }
       }
       this.solve(1e-3); this.t += 0.001;
+    }
+    // звук, надісланий по I2S за цей крок: шукаємо підсилювачі на тих самих лініях і динаміки на їхніх виходах
+    play(m) {
+      const o = m.i2s; if (!o.out.length) return; const L = o.out, c = this.c, N = m.nn; o.out = [];
+      for (const a of this.parts) if (a.type === 'max98357' && a.s.on && N[o.bclk] >= 0 && c.n(a, 'BCLK') === N[o.bclk] && c.n(a, 'LRC') === N[o.ws] && c.n(a, 'DIN') === N[o.dout]) {
+        const k = 10 ** ((a.s.gain - 9) / 20), f = new Float32Array(L.length / 2); let e = 0; for (let i = 0; i < f.length; i++) { const l = L[i * 2], r = L[i * 2 + 1], v = Math.max(-1, Math.min(1, k * (a.s.ch === 'L' ? l : a.s.ch === 'R' ? r : (l + r) / 2))); f[i] = v; e += v * v; }
+        const lvl = Math.min(1, Math.sqrt(e / f.length) * 1.4); a.s.lvl = Math.max(a.s.lvl || 0, lvl); const s = this.parts.find(q => q.type === 'speaker' && c.n(q, '+') !== -2 && [[0, 1], [1, 0]].some(([x, y]) => q._n[x] === c.n(a, '+') && q._n[y] === c.n(a, '−'))); if (s) { s.s.lvl = Math.max(s.s.lvl || 0, lvl); if (this.onAudio) this.onAudio(s.id, f, o.rate); }
+      }
+    }
+    // що чує мікрофон у мить t (секунди), від -1 до 1
+    hear(p, rate) {
+      const s = p.s, a = p.props.a / 100, t = s.mt = (s.mt || 0) + 1 / rate; let v = 0;
+      switch (p.props.src) {
+        case 'tone': s.ph = ((s.ph || 0) + p.props.f / rate) % 1; v = Math.sin(s.ph * 2 * Math.PI) * 0.5 * a; break;
+        case 'noise': v = (Math.random() - 0.5) * a; break;
+        case 'beat': { const k = t % 0.6; v = k < 0.12 ? (Math.random() * 2 - 1) * Math.exp(-k * 40) * a : 0; break; }
+        case 'mic': { const m = this.mic; if (m) { if (m.w - m.r > m.rate * 0.3) m.r = m.w - m.rate * 0.1; if (m.r < m.w) { v = m.buf[Math.floor(m.r) % m.buf.length] * a * 2.5; m.r += m.rate / rate; } } }
+      }
+      v += (Math.random() - 0.5) * 0.0004; v = Math.max(-1, Math.min(1, v)); s.lvl = Math.max(s.lvl || 0, Math.abs(v)); s.used = true; return v;
     }
     edge(m, pin, val) { // фронт на виводі: для регістрів зсуву
       const n = m.nn[pin]; if (n === -2) return; const hs = this.parts.filter(p => p.type === 'hc595' && p.s.on), c = this.c;
@@ -371,6 +420,31 @@
   const ESPB = { rgbLedWrite: rgbw, neopixelWrite: rgbw, ledcAttach: B('B', 3, 3, (vm, [p, f, r]) => { vm.host.lc[chkPin(vm, p)] = { pin: p, res: r }; return 1; }), ledcSetup: B('V', 3, 3, (vm, [ch, f, r]) => { vm.host.lc[ch] = { res: r }; }), ledcAttachPin: B('V', 2, 2, (vm, [p, ch]) => { chkPin(vm, p); (vm.host.lc[ch] = vm.host.lc[ch] || { res: 8 }).pin = p; }), ledcWrite: B('V', 2, 2, (vm, [k, d]) => lw(vm, k, d)), yield: B('V', 0, 0, () => 0) };
   // Wi-Fi лише імітується: «підключення» триває півтори секунди, у мережу нічого не йде
   classes.WiFi = { m: { mode: V, begin: ['I', vm => { vm.host.wf = vm.t + 1.5e6; return 0; }], status: ['I', vm => vm.host.wf && vm.t > vm.host.wf ? 3 : 6], localIP: ['S', vm => vm.host.wf && vm.t > vm.host.wf ? '192.168.1.42' : '0.0.0.0'], RSSI: ['L', () => -52 - Math.floor(Math.random() * 8)], disconnect: ['V', vm => { vm.host.wf = 0; }], macAddress: ['S', () => '24:6F:28:A1:B2:C3'] } };
+  /* I2S, як у ядрі ESP32 3.x (ESP_I2S.h). Байти складаються в кадри, а час рахується за частотою дискретизації. */
+  const SZ = { aB: 1, aC: 1, aY: 1, aI: 2, aU: 2, aL: 4, aM: 4, aF: 4, S: 1 };
+  const push = (vm, o, byte) => {
+    o.acc[o.na++] = byte; const w = o.bits / 8; if (o.na < w * o.slots) return; o.na = 0; const v = [];
+    for (let s = 0; s < o.slots; s++) { let q = 0; for (let i = 0; i < 4; i++) q |= (i >= 4 - w ? o.acc[s * w + i - (4 - w)] : 0) << (8 * i); v.push(q / 2147483648); }
+    o.out.push(v[0], o.slots > 1 ? v[1] : v[0]); if (o.out.length > 65536) o.out.splice(0, 32768); o.tx = Math.max(o.tx, vm.t) + 1e6 / o.rate; if (o.tx - vm.t > 45000) vm.t = o.tx - 45000; // буфер DMA повний: write чекає
+  };
+  const pull = (vm, o) => {
+    if (!o.rq.length) {
+      const m = vm.host, S = m.sim, N = m.nn, mic = o.din < 0 ? null : S.parts.filter(p => p.type === 'inmp441' && p.s.on && N[o.bclk] >= 0 && S.c.n(p, 'SCK') === N[o.bclk] && S.c.n(p, 'WS') === N[o.ws] && S.c.n(p, 'SD') === N[o.din]);
+      if (mic && mic.length && o.bits < 32) S.warn(mic[0].id, 'INMP441 віддає 24 біти в 32-бітному слоті: у begin() поставте I2S_DATA_BIT_WIDTH_32BIT');
+      const v = { L: 0, R: 0 }; if (mic) for (const p of mic) v[p.s.ch] = S.hear(p, o.rate); if (mic && mic.length && o.slots === 1 && mic.every(p => p.s.ch === 'R')) S.warn(mic[0].id, 'L/R підключено до VDD, тож мікрофон говорить у правому каналі, а моно читає лівий. З’єднайте L/R з GND');
+      const w = o.bits / 8; for (const x of o.slots > 1 ? [v.L, v.R] : [v.L]) { const q = Math.round(x * 8388607) << 8; for (let i = 4 - w; i < 4; i++) o.rq.push(q >> (8 * i) & 255); }
+      o.rx = Math.max(o.rx, vm.t - 90000) + 1e6 / o.rate; if (o.rx > vm.t) vm.t = o.rx;
+    }
+    return o.rq.shift();
+  };
+  const I2S = { make: () => ({ bclk: -1, ws: -1, dout: -1, din: -1, on: false }), m: {
+    setPins: ['V', (vm, o, a) => { [o.bclk, o.ws, o.dout] = a; o.din = a[3] ?? -1; [o.bclk, o.ws].forEach(i => chkPin(vm, i)); for (const i of [o.dout, o.din]) if (i >= 0) chkPin(vm, i); }],
+    begin: ['B', (vm, o, a) => { if (o.bclk < 0) vm.err('Спершу викличте setPins(BCLK, WS, DOUT, DIN)'); const [, rate, bits, slots] = a; if (!(rate >= 4000 && rate <= 96000) || ![16, 24, 32].includes(bits)) return 0; const m = vm.host; Object.assign(o, { rate, bits, slots: slots === 2 ? 2 : 1, acc: [], na: 0, out: [], rq: [], tx: vm.t, rx: vm.t, on: true }); for (const i of [o.bclk, o.ws]) { m.mode[i] = 1; m.pwm[i] = 127; } if (o.dout >= 0) m.mode[o.dout] = 1; m.i2s = o; return 1; }],
+    end: ['V', (vm, o) => { o.on = false; vm.host.i2s = null; }], available: ['I', (vm, o) => o.on ? 512 : 0],
+    write: ['U', (vm, o, a, t) => { if (!o.on) return 0; vm.t += 0.4; const [d, n] = a; if (Array.isArray(d)) { const z = SZ[t[0]] || 1, k = Math.min(d.length, Math.floor((n ?? d.length * z) / z)); for (let i = 0; i < k; i++) for (let b = 0; b < z; b++) push(vm, o, d[i] >> (8 * b) & 255); return k * z; } if (n === undefined) { push(vm, o, d & 255); return 1; } for (let b = 0; b < n && b < 4; b++) push(vm, o, d >> (8 * b) & 255); return n; }],
+    read: ['I', (vm, o) => { vm.t += 0.4; return o.on ? pull(vm, o) : -1; }],
+    readBytes: ['U', (vm, o, [d, n], t) => { if (!o.on) return 0; if (!Array.isArray(d)) vm.err('readBytes читає в масив'); const z = SZ[t[0]] || 1, k = Math.min(d.length, Math.floor(n / z)), ty = t[0] === 'S' ? 'C' : t[0][1]; for (let i = 0; i < k; i++) { let q = 0; for (let b = 0; b < z; b++) q |= pull(vm, o) << (8 * b); d[i] = Cpp.wrap(ty, q); } return k * z; }]
+  } };
   const consts = { HIGH: ['I', 1], LOW: ['I', 0], INPUT: ['I', 0], OUTPUT: ['I', 1], INPUT_PULLUP: ['I', 2], LED_BUILTIN: ['I', 13], true: ['B', 1], false: ['B', 0], PI: ['F', Math.PI], TWO_PI: ['F', Math.PI * 2], DEC: ['I', 10], HEX: ['I', 16], OCT: ['I', 8], BIN: ['I', 2], SDA: ['I', 18], SCL: ['I', 19], MSBFIRST: ['I', 1], LSBFIRST: ['I', 0], CHANGE: ['I', 1], FALLING: ['I', 2], RISING: ['I', 3], NEO_GRB: ['I', 0], NEO_KHZ800: ['I', 0], NEO_RGB: ['I', 0], DHT11: ['I', 11], DHT22: ['I', 22], WHITE: ['I', 1], BLACK: ['I', 0], SSD1306_WHITE: ['I', 1], SSD1306_BLACK: ['I', 0], SSD1306_SWITCHCAPVCC: ['I', 2], NULL: ['I', 0] };
   for (let i = 0; i < 8; i++) consts['A' + i] = ['I', 14 + i];
   const HOST = { classes, builtins, consts, objects: { Serial: { cls: 'Serial' }, Wire: { cls: 'Wire' } } };
@@ -382,7 +456,9 @@
     if (mc === E82) { k.A0 = ['I', 17]; for (const i in mc.gpio) if (/^D\d/.test(mc.gpio[i])) k[mc.gpio[i]] = ['I', +i]; }
     if (mc === E32) Object.assign(k, { A0: ['I', 36], A3: ['I', 39], A4: ['I', 32], A5: ['I', 33], A6: ['I', 34], A7: ['I', 35] });
     if (mc === ES3) { Object.assign(k, { LED_BUILTIN: ['I', mc.rgbPin], RGB_BUILTIN: ['I', mc.rgbPin] }); for (let i = 0; i < 10; i++) k['A' + i] = ['I', i + 1]; }
+    if (mc === E32 || mc === ES3) Object.assign(k, { I2S_MODE_STD: ['I', 0], I2S_DATA_BIT_WIDTH_16BIT: ['I', 16], I2S_DATA_BIT_WIDTH_24BIT: ['I', 24], I2S_DATA_BIT_WIDTH_32BIT: ['I', 32], I2S_SLOT_MODE_MONO: ['I', 1], I2S_SLOT_MODE_STEREO: ['I', 2], I2S_STD_SLOT_LEFT: ['I', 1], I2S_STD_SLOT_RIGHT: ['I', 2], I2S_STD_SLOT_BOTH: ['I', 3] });
     const h = mc === AVR ? HOST : { ...HOST, consts: k, w32: true, builtins: { ...builtins, ...ESPB }, objects: { ...HOST.objects, WiFi: { cls: 'WiFi' } } };
+    if (mc === E32 || mc === ES3) h.classes = { ...h.classes, I2SClass: I2S };
     HOSTS.set(mc, h); return h;
   };
 
@@ -393,6 +469,7 @@
     parts.forEach(p => DEFS[p.type].pins.forEach((q, i) => { const k = N.net(p, i); if (!nets.has(k)) nets.set(k, []); nets.get(k).push({ p, n: q.n, b: q.b }); }));
     const at = (p, n) => nets.get(N.net(p, DEFS[p.type].pi[n])), lone = (p, n) => !at(p, n).some(q => q.p !== p);
     if (!parts.length) return [{ m: 'Стіл порожній. Візьміть деталь або відкрийте готову схему з бібліотеки' }];
+    const gs0 = new Set(parts.filter(p => DEFS[p.type].mcu).map(p => N.net(p, DEFS[p.type].pi.GND)));
     const src = parts.filter(p => DEFS[p.type].mcu || DEFS[p.type].cat === 'power');
     if (!src.length) add(null, 'Немає джерела живлення: додайте Arduino або батарейку');
     const js = joints(proj);
@@ -402,14 +479,16 @@
       if (d.plug) { const dry = d.pins.filter((q, i) => { const h = N.hm.get(pinPos(p, i).join()); return h && DEFS[h.p.type].solder && !js.has(h.p.id + '.' + h.i); }).map(q => q.n); if (dry.length) add(p, `Не припаяно ніжки: ${dry.join(', ')}`); }
       if (d.mcu && N.net(p, P['5V']) === N.net(p, P.GND)) add(p, '5V і GND з’єднані напряму: це коротке замикання');
       if (d.cat === 'power') { if (N.net(p, 0) === N.net(p, 1)) add(p, 'Плюс і мінус батареї з’єднані напряму'); else if (lone(p, '+') !== lone(p, '−')) add(p, 'Підключено лише один вивід батареї, коло не замкнене'); }
-      if (['led', 'res', 'diode', 'cap', 'ldr', 'ntc', 'buzzer'].includes(p.type)) {
+      if (['led', 'res', 'diode', 'cap', 'ccap', 'speaker', 'ldr', 'ntc', 'buzzer'].includes(p.type)) {
         const [a, b] = d.pins.map(q => q.n);
         if (N.net(p, 0) === N.net(p, 1)) add(p, 'Обидві ніжки в одному ряду макетки: деталь закорочена сама на себе');
         else if (lone(p, a) || lone(p, b)) add(p, `Ніжка «${lone(p, a) ? a : b}» ні до чого не підключена`);
       }
       if (p.type === 'led' && !lone(p, '+') && !lone(p, '−') && N.net(p, 0) !== N.net(p, 1) && ![...at(p, '+'), ...at(p, '−')].some(q => ['res', 'ldr', 'pot', 'ntc'].includes(q.p.type))) add(p, 'Немає резистора послідовно зі світлодіодом');
-      for (const n of ['GND', 'VCC', d.mcu ? '' : '5V']) if (n in P && !d.mcu && lone(p, n)) add(p, `Не підключено ${n}`);
-      for (const n of ['SDA', 'SCL', 'SIG', 'DIN', 'OUT', 'TRIG', 'ECHO', 'IN']) if (n in P && !d.mcu && p.type !== 'ne555' && lone(p, n)) add(p, `Сигнальний вивід ${n} ні до чого не підключений`);
+      for (const n of ['GND', 'VCC', d.mcu ? '' : '5V']) if (n in P && !d.mcu && !d.need && lone(p, n)) add(p, `Не підключено ${n}`);
+      for (const n of ['SDA', 'SCL', 'SIG', 'DIN', 'OUT', 'TRIG', 'ECHO', 'IN']) if (n in P && !d.mcu && !d.need && p.type !== 'ne555' && lone(p, n)) add(p, `Сигнальний вивід ${n} ні до чого не підключений`);
+      for (const n of d.need || []) if (lone(p, n)) add(p, `Не підключено ${n}`);
+      if (p.type === 'max98357' && gs0.has(N.net(p, P['−']))) add(p, 'Мінус динаміка з’єднано з GND. Вихід MAX98357A мостовий: обидва дроти динаміка йдуть лише до підсилювача');
       if (d.mcu && !+p.props.usb && lone(p, '5V') && !('VIN' in P && !lone(p, 'VIN'))) add(p, 'USB-кабель від’єднано, а іншого живлення плата не має. Під’єднайте кабель або батарейку до VIN');
       if (d.mcu) try { Cpp.compile(p.code || '', hostOf(p)); } catch (e) { add(p, `Скетч, рядок ${e.line}: ${e.message}`); }
     }
@@ -418,5 +497,5 @@
     if (sim) for (const w of sim.warns.values()) r.push(w);
     return r;
   }
-  G.Bench = { DEFS, CATS, Sim, HOST, hostOf, rot, pinPos, holeMap, plugged, netlist, joints, check, fmtR, pinName };
+  G.Bench = { bands, realR, fmtC, DEFS, CATS, Sim, HOST, hostOf, rot, pinPos, holeMap, plugged, netlist, joints, check, fmtR, pinName };
 })(typeof window !== 'undefined' ? window : globalThis);
