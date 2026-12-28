@@ -50,3 +50,8 @@ test('матове кільце й своя форма', () => {
   const pl = K.plan(proj('Веселкове кільце', { shape: 'box', dif: 1 })); assert.equal(pl.glow.length, 1); assert.ok(pl.prt.win); for (const s of [...pl.lidS, ...pl.prt.win.s]) assert.ok(closed(s));
   const own = K.plan(proj('Паяна мелодія', { shape: 'own', pts: [[-0.5, 0.5], [0.3, -0.5], [0.5, -0.5], [0.5, 0.15]] })); assert.ok(own.w <= 220 && own.d <= 220); assert.deepEqual(own.issues.filter(i => i.sev), []);
 });
+
+test('шайба: дрібні деталі всередині, кільце на 16 пояснено', () => {
+  const p = proj('Голосовий асистент', { kit: 'puck' }), add = (id, type) => p.parts.push({ id, type, x: 60, z: 40, r: 0, props: {} }); p.parts.find(q => q.id === 'n').type = 'neo16'; for (const [i, t] of ['res', 'cap', 'res', 'ccap'].entries()) add('x' + i, t); add('y', 'lcd');
+  const pl = K.plan(p); for (let i = 0; i < 4; i++) assert.ok(pl.pos.has('x' + i), 'x' + i); assert.ok(!pl.pos.has('n') && !pl.pos.has('y')); assert.ok(pl.issues.some(i => i.id === 'n' && /66,6/.test(i.m))); assert.ok(pl.issues.some(i => i.id === 'y'));
+});

@@ -49,7 +49,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 #tools button[aria-pressed=true]{background:var(--yel);color:#1a1a12}
 @media(max-width:900px){#bar h1{display:none}}
 @media(max-width:720px){
-#top{top:8px;left:8px;right:8px;flex-wrap:wrap}#top{gap:6px}#bar button{padding:0 6px;font-size:14px}#bar .dv{margin:0 1px}#run{padding:0 11px;gap:7px;font-size:14.5px;margin-left:auto}#acts{margin:0;order:3}
+#top{top:8px;left:8px;right:8px;flex-wrap:wrap}#top{gap:6px}#bar button{padding:0 6px;font-size:14px}#bar .dv{margin:0 1px}#run{padding:0 14px;margin-left:auto}#runt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#acts{margin:0;order:3}
 #tools{left:8px;right:8px;top:auto;bottom:8px;transform:none;grid-auto-flow:column;grid-auto-columns:minmax(66px,1fr);overflow-x:auto;scrollbar-width:none}#tools button{width:auto}}
 .side{position:fixed;top:76px;bottom:12px;width:min(340px,calc(100vw - 16px));z-index:6;display:flex;flex-direction:column;overflow:hidden}
 .side>header{display:flex;align-items:center;gap:8px;padding:10px 10px 6px 16px}
