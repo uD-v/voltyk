@@ -1,0 +1,28 @@
+# Запускає Вольтик у Docker. Зазвичай цим файлом керує ./deploy.sh, а значення беруться з .env
+name: voltyk
+services:
+  app:
+    build: .
+    image: voltyk:latest
+    restart: unless-stopped
+    init: true
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?вкажіть PUBLIC_ORIGIN у .env}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      TRUST_PROXY: "true"
+    ports:
+      # лише для nginx на цьому ж сервері: ззовні порт недоступний
+      - "127.0.0.1:${BACKEND_PORT:?вкажіть BACKEND_PORT у .env}:3000"
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+volumes:
+  data:

@@ -1,0 +1,381 @@
+// Готові схеми й уроки. Деталь: [id, тип, отвір|[x,z], поворот, властивості]; перша ніжка стає в названий отвір.
+(function (G) {
+  'use strict';
+  const { DEFS, rot, pinPos } = G.Bench;
+  const UNO = ['u', 'uno', [-21, 0], 1], BB = ['b', 'bb400', [8, 0], 0];
+  const DEFAULT = 'void setup() {\n  // виконається один раз\n}\n\nvoid loop() {\n  // повторюється без кінця\n}\n';
+  function make(ex) {
+    const parts = [], by = {};
+    for (const [id, type, at, r = 0, props = {}] of ex.parts) {
+      const d = DEFS[type]; let x, z;
+      if (Array.isArray(at)) [x, z] = at; else { const b = by.b, [hx, hz] = pinPos(b, DEFS[b.type].pi[at]), [px, pz] = rot(d.pins[0].x, d.pins[0].z, r); x = hx - px; z = hz - pz; }
+      const p = { id, type, x, z, r, props: { ...(d.def || {}), ...props } }; if (d.mcu) p.code = ex.code || DEFAULT; parts.push(p); by[id] = p;
+    }
+    const end = s => { const i = s.indexOf('.'), id = i < 0 ? 'b' : s.slice(0, i), n = i < 0 ? s : s.slice(i + 1), k = DEFS[by[id].type].pi[n]; if (k === undefined) throw new Error('немає виводу ' + s); return [id, k]; };
+    const solder = (ex.solder || []).flatMap(s => { const [a, b] = s.split('-').map(n => DEFS.pcb.pi[n]); if (b === undefined) return [['b', a, -1]]; const st = Math.abs(b - a) >= 24 ? 24 * Math.sign(b - a) : Math.sign(b - a), r = []; for (let i = a; i !== b; i += st) r.push(['b', i, i + st]); return r; });
+    return { name: ex.name, solder, parts, wires: ex.wires.map(([a, b, c], i) => ({ id: 'w' + i, a: end(a), b: end(b), c })) };
+  }
+  const R = '#d8322b', K = '#22252b', Y = '#f2b90f', Gn = '#1f9d55', Bl = '#2f6fd6', W = '#e9ebee', Or = '#ee7a22', V = '#8a4fc7';
+  const GND = ['u.GND3', 'B-2', K], P5 = ['u.5V', 'B+1', R];
+  const EX = [
+    { name: 'Блимання', desc: 'Перша програма: світлодіод вмикається і гасне щопівсекунди.', tag: 'початок', parts: [UNO, BB, ['l', 'led', 'c12'], ['r', 'res', 'd13', 0, { r: 220 }]],
+      wires: [['u.D13', 'a12', Y], ['e17', 'g17', K], ['j17', 'B-17', K], GND],
+      code: `const int LED = 13;
+
+void setup() {
+  pinMode(LED, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  digitalWrite(LED, HIGH);
+  Serial.println("Світить");
+  delay(500);
+  digitalWrite(LED, LOW);
+  Serial.println("Темно");
+  delay(500);
+}
+` },
+    { name: 'Світлофор', desc: 'Три світлодіоди перемикаються, як на перехресті.', tag: 'початок', parts: [UNO, BB, ['l1', 'led', 'c5', 0, { c: 'red' }], ['r1', 'res', 'd6'], ['l2', 'led', 'c13', 0, { c: 'yellow' }], ['r2', 'res', 'd14'], ['l3', 'led', 'c21', 0, { c: 'green' }], ['r3', 'res', 'd22']],
+      wires: [['u.D11', 'a5', R], ['u.D10', 'a13', Y], ['u.D9', 'a21', Gn], ['e10', 'B-10', K], ['e18', 'B-18', K], ['e26', 'B-26', K], GND],
+      code: `const int RED = 11, YELLOW = 10, GREEN = 9;
+
+void light(int r, int y, int g, int ms) {
+  digitalWrite(RED, r);
+  digitalWrite(YELLOW, y);
+  digitalWrite(GREEN, g);
+  delay(ms);
+}
+
+void setup() {
+  pinMode(RED, OUTPUT);
+  pinMode(YELLOW, OUTPUT);
+  pinMode(GREEN, OUTPUT);
+}
+
+void loop() {
+  light(1, 0, 0, 2500);
+  light(1, 1, 0, 700);
+  light(0, 0, 1, 2500);
+  for (int i = 0; i < 3; i++) {
+    light(0, 0, 0, 250);
+    light(0, 0, 1, 250);
+  }
+  light(0, 1, 0, 900);
+}
+` },
+    { name: 'Кнопка', desc: 'Натисніть кнопку на столі: світлодіод перемкнеться, а лічильник зросте.', tag: 'початок', parts: [UNO, BB, ['k', 'button', 'e6'], ['l', 'led', 'c16', 0, { c: 'blue' }], ['r', 'res', 'd17', 0, { r: 100 }]],
+      wires: [['u.D2', 'a6', Gn], ['j8', 'B-8', K], ['u.D8', 'a16', Bl], ['e21', 'B-21', K], GND],
+      code: `const int BTN = 2, LED = 8;
+bool on = false;
+int presses = 0;
+
+void setup() {
+  pinMode(BTN, INPUT_PULLUP);  // відпущена кнопка дає HIGH
+  pinMode(LED, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  if (digitalRead(BTN) == LOW) {
+    on = !on;
+    presses++;
+    digitalWrite(LED, on);
+    Serial.print("Натискань: ");
+    Serial.println(presses);
+    delay(30);                          // брязкіт контактів
+    while (digitalRead(BTN) == LOW) {}  // чекаємо, поки відпустять
+    delay(30);
+  }
+}
+` },
+    { name: 'Плавна яскравість', desc: 'Потенціометр керує яскравістю через ШІМ. Крутіть ручку мишею.', tag: 'початок', parts: [UNO, BB, ['p', 'pot', 'h5'], ['l', 'led', 'c16', 0, { c: 'white' }], ['r', 'res', 'd17', 0, { r: 100 }]],
+      wires: [P5, GND, ['j5', 'B-5', K], ['j9', 'B+9', R], ['f7', 'u.A0', Gn], ['u.D9', 'a16', Y], ['e21', 'B-21', K]],
+      code: `void setup() {
+  pinMode(9, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int knob = analogRead(A0);            // 0..1023
+  int level = map(knob, 0, 1023, 0, 255);
+  analogWrite(9, level);
+  Serial.println(level);
+  delay(50);
+}
+` },
+    { name: 'Сервопривід і ручка', desc: 'Качалка сервоприводу повторює поворот потенціометра.', tag: 'рух', parts: [UNO, BB, ['p', 'pot', 'c10'], ['s', 'servo', [14, -21], 0]],
+      wires: [P5, GND, ['a10', 'T-10', K], ['a14', 'T+14', R], ['B-29', 'T-29', K], ['B+30', 'T+30', R], ['e12', 'u.A0', Gn], ['s.GND', 'T-20', K], ['s.5V', 'T+21', R], ['s.SIG', 'u.D9', Or]],
+      code: `#include <Servo.h>
+
+Servo arm;
+
+void setup() {
+  arm.attach(9);
+}
+
+void loop() {
+  int angle = map(analogRead(A0), 0, 1023, 0, 180);
+  arm.write(angle);
+  delay(15);
+}
+` },
+    { name: 'Нічник', desc: 'Світло вмикається, коли темніє. Натисніть на фоторезистор і зменште освітлення.', tag: 'датчики', parts: [UNO, BB, ['f', 'ldr', 'c6', 0, { lux: 300 }], ['r1', 'res', 'd8', 0, { r: 10000 }], ['l', 'led', 'c20', 0, { c: 'yellow' }], ['r2', 'res', 'd21', 0, { r: 220 }]],
+      wires: [P5, GND, ['a6', 'T+6', R], ['B+30', 'T+30', R], ['e12', 'B-12', K], ['a8', 'u.A0', Gn], ['u.D6', 'a20', Y], ['e25', 'B-25', K]],
+      code: `const int LAMP = 6;
+
+void setup() {
+  pinMode(LAMP, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int light = analogRead(A0);
+  Serial.println(light);
+  if (light < 550) digitalWrite(LAMP, HIGH);
+  if (light > 650) digitalWrite(LAMP, LOW);
+  delay(100);
+}
+` },
+    { name: 'Парктронік', desc: 'Далекомір пищить частіше, коли предмет ближче. Відстань змінює повзунок датчика.', tag: 'датчики', parts: [UNO, BB, ['s', 'sonar', 'c6', 0, { d: 35 }], ['z', 'buzzer', 'c20']],
+      wires: [P5, GND, ['a6', 'T+6', R], ['a9', 'T-9', K], ['B+30', 'T+30', R], ['B-29', 'T-29', K], ['u.D9', 'd7', Y], ['u.D10', 'd8', Gn], ['u.D5', 'a20', Bl], ['a22', 'T-22', K]],
+      code: `const int TRIG = 9, ECHO = 10, BUZZ = 5;
+
+long distanceCm() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+  return pulseIn(ECHO, HIGH, 30000) / 58;
+}
+
+void setup() {
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  long d = distanceCm();
+  Serial.print(d);
+  Serial.println(" см");
+  if (d > 0 && d < 100) {
+    tone(BUZZ, 1200, 60);
+    delay(60 + d * 6);
+  } else {
+    delay(200);
+  }
+}
+` },
+    { name: 'Термометр з екраном', desc: 'DHT22 вимірює температуру й вологість, LCD їх показує.', tag: 'екрани', parts: [UNO, BB, ['d', 'dht', 'c8'], ['e', 'lcd', [10, -20], 0]],
+      wires: [P5, GND, ['a8', 'T+8', R], ['a10', 'T-10', K], ['B+30', 'T+30', R], ['B-29', 'T-29', K], ['u.D2', 'd9', Y], ['e.GND', 'T-1', K], ['e.VCC', 'T+2', R], ['e.SDA', 'u.SDA', Gn], ['e.SCL', 'u.SCL', Bl]],
+      code: `#include <LiquidCrystal_I2C.h>
+#include <DHT.h>
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+DHT dht(2, DHT22);
+
+void setup() {
+  dht.begin();
+  lcd.init();
+  lcd.backlight();
+}
+
+void loop() {
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  lcd.setCursor(0, 0);
+  if (isnan(t)) {
+    lcd.print("No sensor       ");
+  } else {
+    lcd.print("Temp:  ");
+    lcd.print(t, 1);
+    lcd.print(" C   ");
+    lcd.setCursor(0, 1);
+    lcd.print("Humid: ");
+    lcd.print(h, 0);
+    lcd.print(" %   ");
+  }
+  delay(500);
+}
+` },
+    { name: 'Веселкове кільце', desc: '16 адресних світлодіодів і хвиля кольорів по колу.', tag: 'світло', parts: [UNO, BB, ['n', 'neo16', [39, -2], 0], ['r', 'res', 'd20', 0, { r: 330 }]],
+      wires: [P5, GND, ['n.5V', 'B+30', R], ['n.GND', 'B-29', K], ['u.D6', 'a20', Gn], ['e24', 'n.DIN', Gn]],
+      code: `#include <Adafruit_NeoPixel.h>
+
+Adafruit_NeoPixel ring(16, 6, NEO_GRB + NEO_KHZ800);
+
+void setup() {
+  ring.begin();
+  ring.setBrightness(160);
+}
+
+void loop() {
+  static long shift = 0;
+  for (int i = 0; i < ring.numPixels(); i++) {
+    ring.setPixelColor(i, ring.ColorHSV(shift + i * 65536L / 16));
+  }
+  ring.show();
+  shift += 500;
+  delay(20);
+}
+` },
+    { name: 'Осцилограф на OLED', desc: 'Екран малює напругу з потенціометра в реальному часі.', tag: 'екрани', parts: [UNO, BB, ['p', 'pot', 'c5', 0, { v: 60 }], ['o', 'oled', 'i18']],
+      wires: [P5, GND, ['a5', 'T-5', K], ['a9', 'T+9', R], ['B+30', 'T+30', R], ['B-29', 'T-29', K], ['e7', 'u.A0', Gn], ['f18', 'T-18', K], ['f19', 'T+19', R], ['f20', 'u.SCL', Bl], ['f21', 'u.SDA', Y]],
+      code: `#include <Adafruit_SSD1306.h>
+
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+byte graph[128];
+
+void setup() {
+  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  display.setTextColor(WHITE);
+}
+
+void loop() {
+  int raw = analogRead(A0);
+  for (int i = 0; i < 127; i++) graph[i] = graph[i + 1];
+  graph[127] = map(raw, 0, 1023, 63, 20);
+
+  display.clearDisplay();
+  display.setTextSize(2);
+  display.setCursor(0, 0);
+  display.print(raw * 5.0 / 1023);
+  display.print(" V");
+  for (int i = 1; i < 128; i++) {
+    display.drawLine(i - 1, graph[i - 1], i, graph[i], WHITE);
+  }
+  display.display();
+}
+` },
+    { name: 'Біжучий вогник', desc: 'Регістр 74HC595 керує вісьмома світлодіодами лише трьома виводами.', tag: 'мікросхеми', parts: [UNO, ['b', 'bb830', [24, 0], 0], ['c', 'hc595', 'e6'], ...Array.from({ length: 8 }, (_, i) => ['l' + i, 'led', 'c' + (18 + i * 5), 0, { c: ['red', 'yellow', 'green', 'blue'][i % 4] }]), ...Array.from({ length: 8 }, (_, i) => ['r' + i, 'res', 'e' + (19 + i * 5), 1, { r: 330 }])],
+      wires: [P5, GND, ['B+60', 'T+60', R], ['B-59', 'T-59', K], ['a6', 'T+6', R], ['a9', 'T-9', K], ['a12', 'T+12', R], ['j13', 'B-13', K], ['u.D11', 'a8', Y], ['u.D8', 'a10', Gn], ['u.D12', 'a11', Bl],
+        ['b7', 'a18', Or], ...Array.from({ length: 7 }, (_, i) => ['i' + (6 + i), 'a' + (23 + i * 5), [Y, Gn, Bl, W, V, Or, Y][i]]), ...Array.from({ length: 8 }, (_, i) => ['j' + (19 + i * 5), 'B-' + (19 + i * 5), K])],
+      code: `const int DATA = 11, CLOCK = 12, LATCH = 8;
+
+void show(byte bits) {
+  digitalWrite(LATCH, LOW);
+  shiftOut(DATA, CLOCK, MSBFIRST, bits);
+  digitalWrite(LATCH, HIGH);
+}
+
+void setup() {
+  pinMode(DATA, OUTPUT);
+  pinMode(CLOCK, OUTPUT);
+  pinMode(LATCH, OUTPUT);
+}
+
+void loop() {
+  for (int i = 0; i < 8; i++) { show(1 << i); delay(90); }
+  for (int i = 6; i > 0; i--) { show(1 << i); delay(90); }
+}
+` },
+    { name: 'Мотор через MOSFET', desc: 'Arduino керує затвором, а струм мотору дає окрема батарея.', tag: 'рух', parts: [UNO, BB, ['q', 'mos', 'c12'], ['r', 'res', 'b8', 0, { r: 220 }], ['m', 'motor', [8, -22], 0], ['v', 'bat6', [30, -22], 0], ['d', 'diode', 'd13', 0]],
+      wires: [GND, ['u.D9', 'a8', Y], ['a13', 'm.−', Bl], ['m.+', 'T+15', R], ['v.+', 'T+26', R], ['v.−', 'T-28', K], ['a14', 'T-14', K], ['T-29', 'B-29', K], ['a17', 'T+17', R]],
+      code: `const int MOTOR = 9;
+
+void setup() {
+  pinMode(MOTOR, OUTPUT);
+}
+
+void loop() {
+  for (int speed = 60; speed < 255; speed += 5) {
+    analogWrite(MOTOR, speed);
+    delay(60);
+  }
+  delay(1500);
+  analogWrite(MOTOR, 0);
+  delay(1500);
+}
+` },
+    { name: 'Паяний ліхтарик', desc: 'Плата під пайку, доріжки з припою, перемикач і дві батарейки. Без коду.', tag: 'пайка', parts: [['b', 'pcb', [4, 0], 0], ['s', 'sw', 'F4', 0, { on: 1 }], ['l', 'led', 'F12', 0, { c: 'red' }], ['r', 'res', 'F16', 0, { r: 47 }], ['v', 'bat3', [32, -6], 0]],
+      wires: [['v.+', 'M5', R], ['v.−', 'M20', K]], solder: ['F4', 'M5-F5', 'F6-F12', 'F13-F16', 'F20-M20'] },
+    { name: 'ESP32: дихання світла', desc: 'Плавна яскравість через ledc. ESP32 стоїть просто в макетці.', tag: 'ESP', code: `const int LED = 25;
+
+void setup() {
+  Serial.begin(115200);
+  ledcAttach(LED, 5000, 12);   // 5 кГц, 12 біт: від 0 до 4095
+}
+
+void loop() {
+  for (int angle = 0; angle < 360; angle += 3) {
+    float k = (1 - cos(radians(angle))) / 2;
+    ledcWrite(LED, k * 4095);
+    delay(12);
+  }
+  Serial.print("Потенціометр: ");
+  Serial.println(analogRead(34));   // від 0 до 4095
+}
+`, parts: [['b', 'bb830', [8, 0], 0], ['e', 'esp32', 'b18'], ['l', 'led', 'c26', 0, { c: 'blue' }], ['r', 'res', 'd27', 0, { r: 47 }], ['p', 'pot', 'h30', 0, { v: 40 }]],
+      wires: [['a11', 'a26', Bl], ['e31', 'B-31', K], ['j30', 'B-30', K], ['j4', 'B+4', R], ['j34', 'B+34', R], ['f32', 'a15', Gn], ['a5', 'T-5', K], ['T-40', 'B-40', K]] },
+    { name: 'ESP8266: Wi-Fi і термометр', desc: 'D1 mini підключається до імітації Wi-Fi й показує дані на OLED.', tag: 'ESP', code: `#include <ESP8266WiFi.h>
+#include <Adafruit_SSD1306.h>
+#include <DHT.h>
+
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+DHT dht(D5, DHT22);
+
+void setup() {
+  Serial.begin(115200);
+  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  display.setTextColor(WHITE);
+  dht.begin();
+  WiFi.begin("dim", "parol");       // мережа тут не справжня
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(250);
+    Serial.print(".");
+  }
+  Serial.println(WiFi.localIP());
+}
+
+void loop() {
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  display.print(WiFi.localIP());
+  display.setTextSize(3);
+  display.setCursor(0, 20);
+  display.print(dht.readTemperature(), 1);
+  display.print("C");
+  display.setTextSize(1);
+  display.setCursor(0, 54);
+  display.print("RSSI ");
+  display.print(WiFi.RSSI());
+  display.display();
+  delay(500);
+}
+`, parts: [['b', 'bb400', [8, 0], 0], ['e', 'd1mini', 'b9'], ['d', 'dht', 'c14'], ['o', 'oled', 'i21']],
+      wires: [['a2', 'T+2', R], ['j3', 'B-3', K], ['T-29', 'B-29', K], ['a14', 'T+14', R], ['a16', 'T-16', K], ['a6', 'd15', Y], ['f21', 'T-21', K], ['f22', 'T+22', R], ['j7', 'f23', Bl], ['j6', 'f24', Gn]] },
+    { name: 'Мигалка на NE555', desc: 'Жодного коду: таймер, конденсатор і батарейка.', tag: 'без Arduino', parts: [BB, ['t', 'ne555', 'e10'], ['r1', 'res', 'b10', 0, { r: 10000 }], ['r2', 'res', 'i11', 0, { r: 47000 }], ['c', 'cap', 'g16', 0, { c: 10 }], ['l', 'led', 'h20', 0, { c: 'green' }], ['r3', 'res', 'i21', 0, { r: 330 }], ['v', 'bat9', [30, -21], 0]],
+      wires: [['v.+', 'T+27', R], ['v.−', 'T-29', K], ['T-30', 'B-30', K], ['T+28', 'B+28', R], ['a10', 'T+10', R], ['a14', 'd11', Y], ['j10', 'B-10', K], ['j13', 'B+13', R], ['c11', 'j15', Or], ['j11', 'c12', Gn], ['d12', 'f16', Gn], ['j17', 'B-17', K], ['f12', 'f20', Bl], ['j25', 'B-25', K]] }
+  ];
+  // NE555: R2 стоїть між THR/TRIG (ряд 11 унизу) і DIS (через ряд 15)
+
+  const has = (P, t) => P.parts.some(p => p.type === t);
+  const LESSONS = [
+    { name: 'Перше коло', desc: 'Батарейка, резистор, світлодіод', steps: [
+      { t: 'Відкрийте «Деталі» й поставте на стіл макетну плату на 400 отворів.', ok: P => has(P, 'bb400') },
+      { t: 'Додайте світлодіод: він сам стане в макетку, а далі його можна перетягувати. Ніжки мають стати в різні стовпчики: п’ять отворів стовпчика всередині з’єднані.', ok: (P, S) => S.plug('led') },
+      { t: 'Додайте резистор 220 Ом. Поставте його так, щоб одна ніжка була в одному стовпчику з мінусом світлодіода. Клавіша R повертає деталь.', ok: (P, S) => S.joined('led', '−', 'res') },
+      { t: 'Покладіть поруч дві батарейки AA з розділу «Живлення».', ok: P => has(P, 'bat3') },
+      { t: 'Візьміть «Дріт». З’єднайте плюс батарейки зі стовпчиком плюса світлодіода, а мінус — з вільним кінцем резистора.', ok: (P, S) => S.joined('led', '+', 'bat3', '+') && S.joined('res', null, 'bat3', '−') },
+      { t: 'Натисніть «Запустити». Струм піде від плюса крізь світлодіод і резистор до мінуса.', ok: (P, S) => S.lit() }] },
+    { name: 'Перша пайка', desc: 'Паяльник, доріжка й відсос', steps: [
+      { t: 'Відкрийте «Деталі» й поставте на стіл «Плату під пайку» з розділу «Монтаж».', ok: P => has(P, 'pcb') },
+      { t: 'Додайте світлодіод. Він стане в отвори, але ніжки ще ні з чим не з’єднані: тут, на відміну від макетки, працює лише припій.', ok: (P, S) => S.plug('led') },
+      { t: 'Візьміть «Паяльник» і торкніться обох ніжок світлодіода. На кожній з’явиться крапля припою.', ok: (P, S) => S.soldered('led') },
+      { t: 'Тепер ведіть паяльником від ніжки по сусідніх отворах: хоча б три. Вийде доріжка, що проводить струм.', ok: P => (P.solder || []).filter(s => s[2] >= 0).length >= 3 },
+      { t: 'Візьміть «Відсос» і торкніться будь-якої краплі: припій зникне, з’єднання розірветься.', ok: (P, S) => S.sucked() }] },
+    { name: 'Навіщо резистор', desc: 'Вимірюємо струм тестером', load: 0, steps: [
+      { t: 'На столі готове «Блимання». Запустіть його і подивіться, як світить світлодіод.', ok: (P, S) => S.running() },
+      { t: 'Візьміть «Тестер» і торкніться двох ніжок резистора. На ньому близько 2,6 В, коли світлодіод горить.', ok: (P, S) => S.metered('res') },
+      { t: 'Натисніть «Зупинити», потім на резистор і виберіть опір 1 кОм.', ok: P => P.parts.some(p => p.type === 'res' && +p.props.r === 1000) },
+      { t: 'Запустіть знову: світло тьмяніше, бо струм упав приблизно до 3 мА. Резистор обмежує струм, і тому світлодіод не згорає.', ok: (P, S) => S.running() && P.parts.some(p => p.type === 'res' && +p.props.r === 1000) }] },
+    { name: 'Змінюємо програму', desc: 'Швидкість блимання і монітор порту', load: 0, steps: [
+      { t: 'Відкрийте «Код». Функція setup() виконується один раз, а loop() повторюється без кінця.', ok: (P, S) => S.panel() === 'code' },
+      { t: 'Замініть обидва delay(500) на delay(100). Так пауза триватиме 0,1 секунди.', ok: P => P.parts.some(p => p.code && (p.code.match(/delay\s*\(\s*100\s*\)/g) || []).length >= 2) },
+      { t: 'Запустіть скетч. Світлодіод блимає частіше, а в моніторі порту біжать повідомлення від Serial.println.', ok: (P, S) => S.running() }] }
+  ];
+  G.Bench.make = make; G.Bench.EX = EX; G.Bench.LESSONS = LESSONS; G.Bench.DEFAULT = DEFAULT;
+})(typeof window !== 'undefined' ? window : globalThis);

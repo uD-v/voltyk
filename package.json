@@ -1,0 +1,13 @@
+{
+  "name": "voltyk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Вольтик: 3D-стіл електронника у браузері",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "DATA_DIR=./data node --watch server/index.js",
+    "test": "node --test test/*.test.js"
+  }
+}

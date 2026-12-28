@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Вольтик: 3D-стіл електронника</title>
+<meta name="description" content="Збирайте електронні схеми на 3D-столі у браузері: Arduino, ESP32, ESP8266, макетка, паяльник, тестер і скетчі, що справді працюють.">
+<meta name="theme-color" content="#1c56a6">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="preload" href="/fonts/onest-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div id="boot"><img src="/icons/icon.svg" alt="" width="84" height="84"><span id="bootm">Накриваю стіл</span></div>
+<canvas id="view" tabindex="0" aria-label="Стіл з деталями у 3D. Перетягуйте деталі, порожнє місце обертає вид."></canvas>
+<div id="tip" hidden></div>
+<header id="top">
+  <div id="bar" class="pan"><h1>Вольтик</h1><button id="b-lib">Схеми</button><button id="b-les">Уроки</button><button id="b-chk">Перевірка</button></div>
+  <button id="run"><svg viewBox="0 0 16 16" aria-hidden="true"><path id="runi" d="M3 1l12 7-12 7z"/></svg><span id="runt">Запустити</span></button>
+  <div id="acts" class="pan">
+    <button class="ic" id="undo" title="Скасувати (Ctrl+Z)" aria-label="Скасувати"><svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
+    <button class="ic" id="redo" title="Повернути (Ctrl+Y)" aria-label="Повернути"><svg class="i" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
+    <button class="ic" id="topv" title="Вид згори" aria-label="Вид згори"><svg class="i" viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
+    <button class="ic" id="fit" title="Показати весь стіл" aria-label="Показати весь стіл"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button class="ic" id="night" title="Світло в кімнаті" aria-label="Світло в кімнаті"><svg class="i" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.6 10.8c.6.5.9 1.2.9 2h5.4c0-.8.3-1.5.9-2A6 6 0 0012 3z"/></svg></button>
+    <button class="ic" id="acc" title="Акаунт" aria-label="Акаунт"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4 3.800-6 8-6s7.400 2 8 6"/></svg></button>
+    <button class="ic" id="snd" title="Звук" aria-label="Звук" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="sndw" d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg></button>
+  </div>
+</header>
+<nav id="tools" class="pan" aria-label="Інструменти">
+  <button data-t="parts"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><path d="M17.2 13.5V21M13.5 17.2H21"/></svg>Деталі</button>
+  <button data-t="hand" title="V"><svg class="i" viewBox="0 0 24 24"><path d="M8 12V5.5a1.5 1.5 0 013 0V11m0-6.5a1.5 1.5 0 013 0V11m0-4.500a1.500 1.500 0 013 0V14c0 4-2 7-6 7-3 0-4.500-1.500-6-4l-2-3.500c-.8-1.500 1-2.500 2-1.500l1 1"/></svg>Рука</button>
+  <button data-t="wire" title="W"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18c8 0 2-12 10-12"/></svg>Дріт</button>
+  <button data-t="meter" title="M"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.500"/><path d="M8 7h8v3H8zM12 14.500V17"/><circle cx="12" cy="15.500" r="2.800"/></svg>Тестер</button>
+  <button data-t="iron" title="S"><svg class="i" viewBox="0 0 24 24"><path d="M3 21l5.500-5.500M7 13l4 4 2-2-4-4zM11.500 12.500l6-6a2.100 2.100 0 013 3l-6 6M4 8c1-1-1-2 0-3.500M8 7c1-1-1-2 0-3.500"/></svg>Паяльник</button>
+  <button data-t="pump" title="D"><svg class="i" viewBox="0 0 24 24"><path d="M3 21l3-3M5 16l3 3 2-1 7-7-4-4-7 7zM15 9l3-3M16 4l4 4"/></svg>Відсос</button>
+  <button data-t="code" title="C"><svg class="i" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14"/></svg>Код</button>
+</nav>
+<aside id="p-parts" class="side pan" hidden aria-label="Деталі">
+  <header><h2>Деталі</h2><button class="ic" data-close aria-label="Закрити"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div style="padding:0 12px 8px"><input id="find" type="search" placeholder="Знайти деталь" aria-label="Знайти деталь"></div>
+  <div class="body" id="plist"></div>
+</aside>
+<aside id="p-code" class="side pan" hidden aria-label="Код і монітор порту">
+  <header><select id="brd" aria-label="Плата"></select><button class="ic" data-close aria-label="Закрити"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div id="ed"><div class="in"><div id="ln" aria-hidden="true"></div><pre id="hl" aria-hidden="true"></pre><textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Текст скетчу"></textarea></div></div>
+  <div id="err" role="alert" hidden></div>
+  <div id="mon"><div class="row"><b>Монітор порту</b><button class="btn" id="clr">Очистити</button></div><pre id="out" tabindex="0" aria-label="Повідомлення від плати"></pre>
+  <form id="snf"><input id="sni" placeholder="Надіслати в плату" aria-label="Надіслати в плату"><button class="btn">Надіслати</button></form></div>
+</aside>
+<section id="prop" class="pan" hidden aria-label="Властивості"></section>
+<div id="hud" class="pan" hidden></div>
+<div id="toasts" role="status"></div>
+<aside id="p-less" class="side pan" hidden aria-label="Уроки"><header><h2 id="lt">Уроки</h2><button class="ic" data-close aria-label="Закрити"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div class="body" id="lbody"></div></aside>
+<aside id="p-chk" class="side pan" hidden aria-label="Перевірка схеми"><header><h2>Перевірка</h2><button class="ic" data-close aria-label="Закрити"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div class="body" id="cbody"></div></aside>
+<dialog id="lib" aria-labelledby="libt"><header><h2 id="libt">Готові схеми</h2><button class="ic" id="libx" aria-label="Закрити"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="body"><p class="note" style="margin-bottom:12px">Схема одразу запуститься. Те, що зараз на столі, можна повернути кнопкою «Скасувати».</p><div id="exs"></div>
+  <h3 class="sec">Мої схеми</h3><div class="row"><input id="save" placeholder="Назва схеми" aria-label="Назва схеми"><button class="btn main" id="saveb">Зберегти</button><button class="btn" id="newb">Порожній стіл</button></div><div id="mine"></div><p class="note" id="where" style="margin-top:8px"></p>
+  <h3 class="sec">Поділитися</h3><p class="note">За посиланням відкриється копія цієї схеми, а ваша лишиться без змін.</p><div id="shr"><div class="row"><button class="btn main" id="shb">Створити посилання</button><input id="link" readonly hidden aria-label="Посилання на схему"></div></div>
+  <h3 class="sec">Файл</h3><div class="row"><button class="btn" id="expb">Зберегти у файл</button><button class="btn" id="impb">Відкрити файл</button><input type="file" id="impf" accept=".json,application/json" hidden></div></div>
+</dialog>
+<dialog id="auth" aria-labelledby="autht"><header><h2 id="autht">Акаунт</h2><button class="ic" id="authx" aria-label="Закрити"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div class="body" id="authb"></div></dialog>
+<noscript>Для роботи потрібен JavaScript.</noscript>
+<script src="/js/cloud.js" defer></script>
+<script src="/js/main.js" defer></script>
+</body>
+</html>
