@@ -11,7 +11,7 @@
     if (!o || !Array.isArray(o.parts) || !Array.isArray(o.wires)) return null; const ids = new Set(), num = v => Number.isFinite(+v) ? Math.max(-90, Math.min(110, Math.round(+v))) : 0;
     const parts = o.parts.filter(p => p && DEFS[p.type] && !ids.has(String(p.id)) && ids.add(String(p.id))).slice(0, 200).map(p => { if (p.type === 'cap' && p.props && p.props.c <= 0.1) p = { ...p, type: 'ccap' }; /* колись кераміка була різновидом електроліту */ const d = DEFS[p.type], props = { ...(d.def || {}) }; for (const q of d.props || []) { const v = p.props && p.props[q.k]; if (v === undefined) continue; if (q.type === 'select') { if (String(v) in q.opts) props[q.k] = v; } else if (Number.isFinite(+v)) props[q.k] = Math.max(q.min, Math.min(q.max, +v)); } return { id: String(p.id), type: p.type, x: num(p.x), z: num(p.z), r: num(p.r) & 3, props, ...(d.mcu ? { code: String(p.code ?? DEFAULT) } : {}) }; });
     const by = new Map(parts.map(p => [p.id, p])), okE = e => Array.isArray(e) && by.has(String(e[0])) && DEFS[by.get(String(e[0])).type].pins[e[1]];
-    return { name: String(o.name || 'Без назви').slice(0, 80), parts, wires: o.wires.filter(w => w && okE(w.a) && okE(w.b)).slice(0, 400).map((w, i) => ({ id: 'w' + i, a: [String(w.a[0]), +w.a[1]], b: [String(w.b[0]), +w.b[1]], c: /^#[0-9a-f]{6}$/i.test(w.c) ? w.c : '#2f6fd6' })), solder: (Array.isArray(o.solder) ? o.solder : []).filter(s => Array.isArray(s) && by.has(String(s[0])) && DEFS[by.get(String(s[0])).type].solder && s[1] >= 0 && s[1] < 432 && s[2] >= -1 && s[2] < 432).slice(0, 2000).map(s => [String(s[0]), s[1] | 0, s[2] | 0]) };
+    return { name: String(o.name || 'Без назви').slice(0, 80), parts, wires: o.wires.filter(w => w && okE(w.a) && okE(w.b)).slice(0, 400).map((w, i) => ({ id: 'w' + i, a: [String(w.a[0]), +w.a[1]], b: [String(w.b[0]), +w.b[1]], c: /^#[0-9a-f]{6}$/i.test(w.c) ? w.c : '#2f6fd6' })), solder: (Array.isArray(o.solder) ? o.solder : []).filter(s => Array.isArray(s) && by.has(String(s[0])) && (d => d.solder ? s[1] >= 0 && s[1] < 432 && s[2] >= -1 && s[2] < 432 : !d.board && d.pins[s[1]] && s[2] === -1)(DEFS[by.get(String(s[0])).type])).slice(0, 2000).map(s => [String(s[0]), s[1] | 0, s[2] | 0]) };
   }
   let P, sim, undo = [], redo = [], saved = '', tool = 'hand', sel = null, wireA = null, night = 0, sound = true, dirty = true, lesson = null, uid = 1, brdId = null;
   const newId = () => { let i; do i = 'n' + uid++; while (P.parts.some(p => p.id === i) || P.wires.some(w => w.id === i)); return i; };
@@ -76,7 +76,7 @@
     const a = pinW(part(w.a[0]), w.a[1]), b = pinW(part(w.b[0]), w.b[1]), g = new T.Group(), L = a.distanceTo(b), up = new T.Vector3(0, 1, 0), h = Math.min(13, 2.6 + L * 0.17), k = [...w.id].reduce((s, c) => s + c.charCodeAt(0), 0) % 7 * 0.35;
     const p = [a, a.clone().addScaledVector(up, 2.6), a.clone().lerp(b, 0.2).setY(Math.max(a.y, b.y) + h * 0.85 + k), a.clone().lerp(b, 0.8).setY(Math.max(a.y, b.y) + h * 0.85 + k), b.clone().addScaledVector(up, 2.6), b];
     const m = MD.M(w.c, 0.45), t = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(p, false, 'centripetal'), Math.max(18, Math.min(60, Math.round(L * 1.3))), 0.3, 8), m); t.castShadow = true; t.receiveShadow = true; t.userData.own = true; g.add(t);
-    for (const [e, id] of [[a, w.a[0]], [b, w.b[0]]]) { if (DEFS[part(id).type].pads) { const o = new T.Mesh(dropG, TIN); o.position.copy(e); o.position.y -= 0.1; o.scale.set(1.3, 1.7, 1.3); g.add(o); continue; } const c = MD.box(g, 0.82, 2.4, 0.82, MD.M('#1b1c1f', 0.55), e.x, e.y + 0.25, e.z); c.castShadow = true; } g.traverse(o => o.userData.wid = w.id); return g;
+    for (const [e, id] of [[a, w.a[0]], [b, w.b[0]]]) { if (DEFS[part(id).type].pads || JT.has(id + '.' + (e === a ? w.a : w.b)[1])) { if (!DEFS[part(id).type].pads) continue; const o = new T.Mesh(dropG, TIN); o.position.copy(e); o.position.y -= 0.1; o.scale.set(1.3, 1.7, 1.3); g.add(o); continue; } const c = MD.box(g, 0.82, 2.4, 0.82, MD.M('#1b1c1f', 0.55), e.x, e.y + 0.25, e.z); c.castShadow = true; } g.traverse(o => o.userData.wid = w.id); return g;
   }
   function sync(full) {
     HM = holeMap(P.parts); const ids = new Set(P.parts.map(p => p.id));
@@ -87,26 +87,34 @@
   // припій: крапля на п'ятачку й перемички між сусідніми
   const TIN = new T.MeshStandardMaterial({ color: '#dfe3ea', roughness: 0.18, metalness: 0.95 }), dropG = new T.SphereGeometry(0.46, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), barG = new T.CylinderGeometry(0.3, 0.3, 1, 12).rotateZ(Math.PI / 2);
   function blobs() {
-    sol3.clear(); const at = (id, i) => { const [x, z] = pinPos(part(id), i); return new T.Vector3(x, 3.33, z); };
+    sol3.clear(); const at = (id, i) => { const p = part(id); if (!DEFS[p.type].solder) return pinW(p, i); const [x, z] = pinPos(p, i); return new T.Vector3(x, 3.33, z); };
     for (const k of joints(P)) { const c = k.lastIndexOf('.'), o = new T.Mesh(dropG, TIN); o.position.copy(at(k.slice(0, c), +k.slice(c + 1))); o.scale.y = 1.25; o.castShadow = true; sol3.add(o); }
     for (const [id, i, j] of P.solder || []) if (j >= 0) { const a = at(id, i), b = at(id, j), o = new T.Mesh(barG, TIN); o.position.copy(a).lerp(b, 0.5); o.scale.set(a.distanceTo(b), 0.8, 1); o.rotation.y = Math.atan2(a.z - b.z, b.x - a.x); sol3.add(o); } dirty = true;
   }
   const fixed = p => { if (!DEFS[p.type].plug) return false; const js = joints(P); return DEFS[p.type].pins.some((_, i) => { const h = HM.get(pinPos(p, i).join()); return h && js.has(h.p.id + '.' + h.i); }); };
   const smoke = []; function puff(v) { for (let i = 0; i < 4; i++) { const o = MD.glow(over.parent, v.x, v.y + 0.5, v.z, 1.5); o.material.color.set('#9aa3b0'); o.onBeforeRender = () => { }; o.material.blending = T.NormalBlending; smoke.push({ o, t: -i * 0.12, x: v.x, y: v.y, k: Math.random() * 6 }); } }
   function smokeStep(dt) { for (let i = smoke.length - 1; i >= 0; i--) { const s = smoke[i]; s.t += dt; const k = s.t / 1.3; if (k >= 1) { s.o.parent.remove(s.o); s.o.material.dispose(); smoke.splice(i, 1); } else if (k > 0) { s.o.position.set(s.x + Math.sin(s.k + s.t * 3) * k * 1.6, s.y + 0.6 + k * 11, s.o.position.z); s.o.scale.setScalar(1.4 + k * 5); s.o.material.opacity = 0.38 * (1 - k); } dirty = true; } }
-  const NOPE = 'Макетка працює без паяння. Поставте «Плату під пайку» з розділу «Монтаж»'; let sucked = false;
+  const NOPE = 'Макетка працює без паяння. Паяйте до виводів деталей або візьміть «Плату під пайку»', pcbP = id => DEFS[part(id).type].solder; let sucked = false;
   function soldPoint(n, prev) { // паяльник: крапля, а при веденні ще й доріжка від попереднього отвору
     P.solder = P.solder || []; const id = n[0], js = joints(P); let done = false;
     if (prev && prev[0] === id) { let [r0, c0, r1, c1] = [Math.floor(prev[1] / 24), prev[1] % 24, Math.floor(n[1] / 24), n[1] % 24]; while (r0 !== r1 || c0 !== c1) { const a = r0 * 24 + c0; r0 += Math.sign(r1 - r0); c0 += Math.sign(c1 - c0); const b = r0 * 24 + c0; if (!P.solder.some(s => s[0] === id && (s[1] === a && s[2] === b || s[1] === b && s[2] === a))) { P.solder.push([id, a, b]); done = true; } } }
     else if (!js.has(id + '.' + n[1])) { P.solder.push([id, n[1], -1]); done = true; }
     if (done) { blobs(); puff(pinW(part(id), n[1])); hiss(0.18, 5200, 0.05); }
   }
+  function ironWire(a, b) { // дріт, припаяний прямо до виводів двох деталей
+    if (!P.wires.some(w => [[w.a, w.b], [w.b, w.a]].some(([x, y]) => x + '' === a + '' && y + '' === b + ''))) addWire(a, b);
+  }
+  function ironTap(n) { // перший дотик лудить вивід, дотик до іншої деталі тягне туди дріт
+    soldPoint(n); const a = wireA; wireA = tmpWire = null;
+    if (a && part(a[0]) && a[0] !== n[0]) ironWire(a, n); else if (!pcbP(n[0]) && !P.wires.some(w => w.a + '' === n + '' || w.b + '' === n + '')) wireA = n;
+    marks(); hud();
+  }
   function suck(n) { // відсос: знімає краплю й доріжки, що до неї підходять; сусідні краплі лишаються
     const [id, i] = n; if (!joints(P).has(id + '.' + i)) return; const rest = new Set(); P.solder = P.solder.filter(s => { if (s[0] !== id || (s[1] !== i && s[2] !== i)) return true; if (s[2] >= 0) rest.add(s[1] === i ? s[2] : s[1]); return false; });
-    const js = joints(P); rest.forEach(k => { if (!js.has(id + '.' + k)) P.solder.push([id, k, -1]); }); sucked = true; blobs(); hiss(0.09, 900, 0.16); const r = R.tools.pump.userData.rod; r.position.y = 13; setTimeout(() => { r.position.y = 17.4; dirty = true; }, 170);
+    const js = joints(P); rest.forEach(k => { if (!js.has(id + '.' + k)) P.solder.push([id, k, -1]); }); sucked = true; wireA = tmpWire = null; if (!pcbP(id)) { const c = P.wires.length; P.wires = P.wires.filter(w => w.a + '' !== n + '' && w.b + '' !== n + ''); if (P.wires.length < c) toast('Дріт відпаяно'); } blobs(); hiss(0.09, 900, 0.16); const r = R.tools.pump.userData.rod; r.position.y = 13; setTimeout(() => { r.position.y = 17.4; dirty = true; }, 170);
   }
   function cables() { usb3.children.slice().forEach(g => { usb3.remove(g); dispose(g); }); P.parts.filter(p => DEFS[p.type].mcu).forEach((p, i) => usb3.add(MD.cable(p, i, elev(p)))); dirty = true; }
-  function wires(filter) { const ok = new Set(P.wires.map(w => w.id)); for (const [id, g] of W3) if (!ok.has(id)) { wires3.remove(g); dispose(g); W3.delete(id); } for (const w of P.wires) { if (typeof filter === 'function' && !filter(w)) continue; const o = W3.get(w.id); if (o) { wires3.remove(o); dispose(o); } const g = wireMesh(w); W3.set(w.id, g); wires3.add(g); } }
+  let JT = new Set(); function wires(filter) { JT = joints(P); const ok = new Set(P.wires.map(w => w.id)); for (const [id, g] of W3) if (!ok.has(id)) { wires3.remove(g); dispose(g); W3.delete(id); } for (const w of P.wires) { if (typeof filter === 'function' && !filter(w)) continue; const o = W3.get(w.id); if (o) { wires3.remove(o); dispose(o); } const g = wireMesh(w); W3.set(w.id, g); wires3.add(g); } }
 
   /* позначки поверх: вибір, кінці дроту, щупи */
   const ringG = new T.TorusGeometry(0.75, 0.14, 8, 24).rotateX(-Math.PI / 2), mk = (c, o = 1) => new T.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: o });
@@ -163,19 +171,19 @@
   function pickRoom(e) { setRay(e); const h = ray.intersectObjects(sc.children, true).find(o => o.object.isMesh); return h && h.object.userData.hot; }
   const pv = new T.Vector3();
   function pickPin(e, max = e.pointerType === 'touch' ? 26 : 15, only) {
-    let best = null, bd = max; for (const p of P.parts) { const d = DEFS[p.type]; if (only && !d.solder) continue; const inn = d.plug && plugged(p, HM); if (inn && !d.pins.some(air)) continue; for (let i = 0; i < d.pins.length; i++) { if (inn && !air(d.pins[i])) continue; const y = d.plug ? elev(p) + (d.pins[i].y || 0.1) : d.pinY, [x, z] = pinPos(p, i); pv.set(x, y, z).project(cam); const q = Math.hypot((pv.x + 1) / 2 * innerWidth - e.clientX, (1 - pv.y) / 2 * innerHeight - e.clientY); if (q < bd - (d.board ? 0 : -1.5)) { bd = q; best = [p.id, i]; } } } return best;
+    let best = null, bd = max; for (const p of P.parts) { const d = DEFS[p.type]; if (only && d.board && !d.solder) continue; const inn = d.plug && plugged(p, HM) && !(only && d.pins.every((_, i) => { const h = HM.get(pinPos(p, i).join()); return !h || !DEFS[h.p.type].solder; })); if (inn && !d.pins.some(air)) continue; for (let i = 0; i < d.pins.length; i++) { if (inn && !air(d.pins[i])) continue; const y = d.plug ? elev(p) + (d.pins[i].y || 0.1) : d.pinY, [x, z] = pinPos(p, i); pv.set(x, y, z).project(cam); const q = Math.hypot((pv.x + 1) / 2 * innerWidth - e.clientX, (1 - pv.y) / 2 * innerHeight - e.clientY); if (q < bd - (d.board ? 0 : -1.5)) { bd = q; best = [p.id, i]; } } } return best;
   }
   function pinText([id, i]) { const p = part(id), d = DEFS[p.type], q = d.pins[i]; if (d.board) { const m = /^([TB])([+-])/.exec(q.n), on = P.parts.find(o => plugged(o, HM) && DEFS[o.type].pins.some((_, k) => pinPos(o, k).join() === pinPos(p, i).join())); let s = m ? `шина ${m[2] === '+' ? '+' : '−'} ${m[1] === 'T' ? 'вгорі' : 'внизу'}` : `отвір ${q.n}`; if (on) { const k = DEFS[on.type].pins.findIndex((_, k) => pinPos(on, k).join() === pinPos(p, i).join()); s = `${DEFS[on.type].name}: ${DEFS[on.type].pins[k].n} (${q.n})`; } if (d.solder && !joints(P).has(id + '.' + i)) s += ', не припаяно'; return s; } return `${d.name}: ${q.n.replace(/^(GND|3V3)\d/, '$1')}`; }
   const tip = $('#tip'); function showTip(e, s) { tip.hidden = !s; if (s) { tip.textContent = s; tip.style.left = Math.max(90, Math.min(innerWidth - 90, e.clientX)) + 'px'; tip.style.top = e.clientY + 'px'; } }
   let drag = null, orb = null, press = null, turn = null; const ptr = new Map();
   function beginDrag(p, e, on) { const y = DEFS[p.type].plug ? 3.3 : 0, h = onPlane(e, y); if (!h) return; const group = [p]; if (DEFS[p.type].board) P.parts.forEach(q => { if (q !== p && DEFS[q.type].plug && DEFS[q.type].pins.some((_, i) => { const o = HM.get(pinPos(q, i).join()); return o && o.p === p; })) group.push(q); }); drag = { p, y, ox: p.x - h.x, oz: p.z - h.z, sx: e.clientX, sy: e.clientY, on, group, ids: new Set(group.map(q => q.id)) }; }
-  function moveDrag(e) { const h = onPlane(e, drag.y); if (!h) return; const x = Math.max(-46, Math.min(70, Math.round(h.x + drag.ox))), z = Math.max(-33, Math.min(33, Math.round(h.z + drag.oz))), dx = x - drag.p.x, dz = z - drag.p.z; if (!dx && !dz) return; drag.group.forEach(q => { q.x += dx; q.z += dz; }); HM = holeMap(P.parts); P.parts.forEach(place); wires(w => drag.ids.has(w.a[0]) || drag.ids.has(w.b[0])); if (drag.group.some(q => DEFS[q.type].mcu)) cables(); marks(); }
+  function moveDrag(e) { const h = onPlane(e, drag.y); if (!h) return; const x = Math.max(-46, Math.min(70, Math.round(h.x + drag.ox))), z = Math.max(-33, Math.min(33, Math.round(h.z + drag.oz))), dx = x - drag.p.x, dz = z - drag.p.z; if (!dx && !dz) return; drag.group.forEach(q => { q.x += dx; q.z += dz; }); HM = holeMap(P.parts); P.parts.forEach(place); wires(w => drag.ids.has(w.a[0]) || drag.ids.has(w.b[0])); if (P.solder && P.solder.length) blobs(); if (drag.group.some(q => DEFS[q.type].mcu)) cables(); marks(); }
   cv.addEventListener('pointerdown', e => {
     audio(); cv.focus({ preventScroll: true }); ptr.set(e.pointerId, e); cv.setPointerCapture(e.pointerId); goal = null;
     if (ptr.size === 2) { drag = press = turn = null; const [a, b] = [...ptr.values()]; orb = { two: true, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; return; }
     orb = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey, moved: false };
     if (e.button !== 0) return;
-    if (tool === 'iron' || tool === 'pump') { const n = pickPin(e, undefined, true); if (n) { orb.sol = n; if (tool === 'iron') soldPoint(n); else suck(n); } return; }
+    if (tool === 'iron' || tool === 'pump') { const n = pickPin(e, undefined, true); if (n) { orb.sol = orb.from = n; if (tool === 'iron') ironTap(n); else suck(n); } return; }
     if (tool === 'wire' || tool === 'meter') { const n = pickPin(e); if (n) { orb.pin = n; if (tool === 'wire' && !wireA) { wireA = n; orb.started = true; marks(); } } return; }
     const h = pick(e); if (!h) return; orb.hit = h; const p = h.p && part(h.p); if (!p) return; const d = DEFS[p.type];
     if (sim.running && d.press) { press = p; p.s.down = true; orb = null; return; }
@@ -188,13 +196,14 @@
     if (turn) { const D = DEFS[turn.p.type].turn; if (Math.hypot(e.clientX - turn.x, e.clientY - turn.y) > 4) { turn.p.props[D] = Math.max(0, Math.min(100, Math.round(turn.v + (turn.y - e.clientY + e.clientX - turn.x) * 0.5))); turn.on = true; if (sel === turn.p.id) props(); showTip(e, turn.p.props[D] + ' %'); } return; }
     if (drag) { if (!drag.on && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > (e.pointerType === 'touch' ? 10 : 5)) { drag.on = true; sel = drag.p.id; } if (drag.on && drag.p && fixed(drag.p)) { drag = null; orb = null; toast('Деталь припаяна. Спершу зніміть припій відсосом'); marks(); props(); return; } if (drag.on) moveDrag(e); return; }
     if (tool === 'iron' || tool === 'pump') {
-      const n = pickPin(e, undefined, true), v = n ? pinW(part(n[0]), n[1]) : onPlane(e, 3.6); hover = n; showTip(e, n ? pinText(n) : null); if (v) { if (n) v.y += 0.3; R.tools.hold(tool, v); } marks();
-      if (orb && orb.sol) { if (n && n[0] === orb.sol[0] && n[1] !== orb.sol[1]) { if (tool === 'iron') soldPoint(n, orb.sol); else suck(n); orb.sol = n; } return; }
+      const n = pickPin(e, undefined, true), v = n ? pinW(part(n[0]), n[1]) : onPlane(e, 3.6); hover = n; showTip(e, n ? pinText(n) : null); if (v) { if (n) v.y += 0.3; R.tools.hold(tool, v); } const s = tool === 'iron' && (orb && orb.from && !orb.trk ? orb.from : wireA); tmpWire = s && v && (!n || n[0] !== s[0]) && (wireA || orb.far) ? preview(s, v) : null; marks();
+      if (orb && orb.sol) { if (n && n[0] === orb.sol[0] && n[1] !== orb.sol[1]) { if (tool === 'pump') suck(n); else if (pcbP(n[0])) { soldPoint(n, orb.sol); orb.trk = true; } orb.sol = n; } if (Math.hypot(e.clientX - orb.sx, e.clientY - orb.sy) > 12) orb.far = true; return; }
     }
-    if (tool === 'wire' || tool === 'meter') { const n = pickPin(e), ch = JSON.stringify(n) !== JSON.stringify(hover); hover = n; showTip(e, n ? pinText(n) : null); if (tool === 'wire' && wireA) { const h = n ? pinW(part(n[0]), n[1]) : onPlane(e, 3.3); if (h) { const a = pinW(part(wireA[0]), wireA[1]); tmpWire = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([a, a.clone().setY(a.y + 3), a.clone().lerp(h, 0.5).setY(a.y + 4 + a.distanceTo(h) * 0.15), h.clone().setY(h.y + 3), h]), 24, 0.3, 8), MK.hover); marks(); } } else if (ch) marks(); }
+    if (tool === 'wire' || tool === 'meter') { const n = pickPin(e), ch = JSON.stringify(n) !== JSON.stringify(hover); hover = n; showTip(e, n ? pinText(n) : null); if (tool === 'wire' && wireA) { const h = n ? pinW(part(n[0]), n[1]) : onPlane(e, 3.3); if (h) { tmpWire = preview(wireA, h); marks(); } } else if (ch) marks(); }
     else if (!orb && e.pointerType === 'mouse' && tool === 'hand') { const n = pickPin(e, 9); showTip(e, n && !DEFS[part(n[0]).type].board ? pinText(n) : null); const h = pick(e), r = h ? 0 : pickRoom(e); cv.style.cursor = h ? (h.p && sim.running && (DEFS[part(h.p).type].press || DEFS[part(h.p).type].turn) ? 'pointer' : 'grab') : r ? 'pointer' : ''; }
     if (orb && !orb.two && ptr.size) { if (!orb.moved && Math.hypot(e.clientX - orb.sx, e.clientY - orb.sy) < 6) return; if (orb.pin && orb.started) return; orb.moved = true; const dx = e.clientX - orb.x, dy = e.clientY - orb.y; orb.x = e.clientX; orb.y = e.clientY; if (orb.pan) pan(dx, dy); else { view.a -= dx * 0.005; view.e = Math.max(0.16, Math.min(1.555, view.e + dy * 0.005)); camUpd(); } }
   });
+  function preview(s, h) { const a = pinW(part(s[0]), s[1]); return new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([a, a.clone().setY(a.y + 3), a.clone().lerp(h, 0.5).setY(a.y + 4 + a.distanceTo(h) * 0.15), h.clone().setY(h.y + 3), h]), 24, 0.3, 8), MK.hover); }
   const clampD = d => Math.max(26, Math.min(300, d));
   function pan(dx, dy) { const k = view.d * 0.00085, c = Math.cos(view.a), s = Math.sin(view.a); view.x = Math.max(-70, Math.min(95, view.x - (dx * c + dy * s) * k)); view.z = Math.max(-55, Math.min(45, view.z - (-dx * s + dy * c) * k)); camUpd(); }
   function addWire(a, b) { if (a[0] === b[0] && a[1] === b[1]) return; const w = { id: newId(), a, b, c: wireColor(a, b) }; P.wires.push(w); changed(x => x === w); }
@@ -203,12 +212,12 @@
     if (press) { press.s.down = false; press = null; return; }
     if (orb && orb.two) { if (!ptr.size) orb = null; return; }
     const o = orb; orb = null; const tn = turn; turn = null; const dr = drag; drag = null;
-    if (o && o.sol) { changed(() => false); return; }
+    if (o && o.sol) { if (tool === 'iron' && o.far && !o.trk) { const n = pickPin(e, undefined, true); if (n && n[0] !== o.from[0]) { soldPoint(n); ironWire(o.from, n); } if (n && n[0] !== o.from[0] || !n) wireA = null; tmpWire = null; hud(); } changed(); return; }
     if (e.type === 'pointercancel') { sync(); return; }
     if (tn && tn.on) { commit(); return; }
     if (dr && dr.on) { changed(); props(); return; }
     if (!o || o.moved || e.button > 0) return;
-    if (tool === 'iron' || tool === 'pump') { if (pickPin(e) || !P.parts.some(p => DEFS[p.type].solder)) toast(NOPE); return; }
+    if (tool === 'iron' || tool === 'pump') { if (wireA) { wireA = tmpWire = null; marks(); hud(); } if (pickPin(e) || !P.parts.some(p => !DEFS[p.type].board || DEFS[p.type].solder)) toast(NOPE); return; }
     if (tool === 'wire') { const n = pickPin(e); if (wireA && n && !(o.started && n[0] === wireA[0] && n[1] === wireA[1])) { const a = wireA; wireA = tmpWire = null; if (n[0] !== a[0] || n[1] !== a[1]) addWire(a, n); else marks(); } else if (!n && !o.started) { wireA = tmpWire = null; const h = pick(e); if (h && h.w) { sel = h.w; props(); } marks(); } hud(); return; }
     if (tool === 'meter') { if (o.pin) { const m = sim.meter; if (m.pts.length >= 2) m.pts = []; m.pts.push(o.pin); sim.build(); marks(); hud(); lessonTick(); } return; }
     const h = o.hit; if (!h) { const r = pickRoom(e); if (r === 'laptop') return openP('code'); if (r === 'lamp') { setLight(night === 1 ? 2 : 1, true); return; } if (r === 'meter' || r === 'iron' || r === 'pump') return setTool(r); sel = null; props(); marks(); return; }
@@ -266,7 +275,7 @@
   // тестер і підказки інструментів
   function hud() {
     const h = $('#hud'); h.hidden = tool === 'hand'; if (tool === 'wire') h.innerHTML = `<p>${wireA ? 'Торкніться другої точки. Esc скасовує' : 'Торкніться отвору або виводу, з якого піде дріт'}</p>`;
-    if (tool === 'iron') h.innerHTML = '<p>Торкніться п’ятачка, щоб припаяти. Ведіть по сусідніх, і вийде доріжка</p>'; if (tool === 'pump') h.innerHTML = '<p>Торкніться краплі припою, щоб зняти її</p>';
+    if (tool === 'iron') h.innerHTML = `<p>${wireA ? 'Тепер торкніться виводу іншої деталі: між ними ляже припаяний дріт. Esc скасовує' : 'Торкніться виводу деталі або п’ятачка плати. На платі ведіть по сусідніх, і вийде доріжка'}</p>`; if (tool === 'pump') h.innerHTML = '<p>Торкніться краплі припою, щоб зняти її разом із дротом</p>';
     if (tool === 'meter') { const m = sim.meter; h.innerHTML = `<div class="seg">${[['V', 'V', 'вольти'], ['A', 'A', 'ампери'], ['R', 'Ω', 'оми']].map(([k, s, n]) => `<button data-m="${k}" aria-label="${n}" aria-pressed="${m.mode === k}">${s}</button>`).join('')}</div><span class="val" id="mv"></span><p id="mh">${m.pts.length === 0 ? 'Торкніться точки червоним щупом' : m.pts.length === 1 ? 'Тепер чорним' : m.mode === 'A' ? 'Амперметр вмикають у розрив кола' : m.mode === 'R' ? 'Опір міряють, коли живлення вимкнене' : 'Новий дотик почне спочатку'}</p>`; h.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { m.mode = b.dataset.m; m.val = null; sim.build(); hud(); dirty = true; }); meterText(true); }
   }
   const si = (v, u) => { const a = Math.abs(v), f = (x, s) => { const q = Math.abs(x); return x.toFixed(q >= 100 ? 0 : q >= 10 ? 1 : 2).replace('.', ',') + ' ' + s + u; }; return u === 'Ω' ? (a >= 1e6 ? f(v / 1e6, 'M') : a >= 1e3 ? f(v / 1e3, 'k') : f(v, '')) : u === 'A' ? (a >= 1 ? f(v, '') : f(v * 1000, 'm')) : a < 0.2 ? f(v * 1000, 'm') : f(v, ''); };
@@ -403,7 +412,7 @@
   window.bench = { frame, get sim() { return sim; }, get P() { return P; }, load: i => { load(make(EX[i])); start(); }, view, setTool, openP, fit, light: v => { night = +v; light(); }, pinW, part, cam };
   function boot() {
     const root = document.documentElement.dataset.theme; night = Math.min(2, Math.max(0, Number(store.get('night', root ? root === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches)) || 0)); const was = sane(store.get('last', null)); light(); resize(); hist();
-    setProject(was && was.parts.length ? was : make(EX[0]), { fit: false }); fit(0.56, -66); if (goal) { Object.assign(view, goal); goal = null; camUpd(); } setTool('hand'); meterText(true); start(); rn.setAnimationLoop(frame); if (document.fonts) document.fonts.ready.then(() => { dirty = true; lapT = 0; });
+    setProject(was && was.parts.length ? was : make(EX[0]), { fit: false }); fit(0.56, -66); if (goal) { Object.assign(view, goal); goal = null; camUpd(); } setTool('hand'); meterText(true); rn.setAnimationLoop(frame); if (document.fonts) document.fonts.ready.then(() => { dirty = true; lapT = 0; });
   }
   // посилання /s/<id> відкриває копію чужої схеми
   async function shared() { const m = /^\/s\/([\w-]+)$/.exec(location.pathname); if (!m) return; history.replaceState(null, '', '/'); try { const o = sane((await Cloud.get('/api/shares/' + m[1])).data); if (!o) throw new Error('Схему за посиланням пошкоджено'); load(o); toast('Відкрито схему за посиланням: ' + o.name); } catch (e) { toast(e.message, true); } }

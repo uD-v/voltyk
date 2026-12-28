@@ -12,7 +12,7 @@
       const p = { id, type, x, z, r, props: { ...(d.def || {}), ...props } }; if (d.mcu) p.code = ex.code || DEFAULT; parts.push(p); by[id] = p;
     }
     const end = s => { const i = s.indexOf('.'), id = i < 0 ? 'b' : s.slice(0, i), n = i < 0 ? s : s.slice(i + 1), k = DEFS[by[id].type].pi[n]; if (k === undefined) throw new Error('немає виводу ' + s); return [id, k]; };
-    const solder = (ex.solder || []).flatMap(s => { const [a, b] = s.split('-').map(n => DEFS.pcb.pi[n]); if (b === undefined) return [['b', a, -1]]; const st = Math.abs(b - a) >= 24 ? 24 * Math.sign(b - a) : Math.sign(b - a), r = []; for (let i = a; i !== b; i += st) r.push(['b', i, i + st]); return r; });
+    const solder = (ex.solder || []).flatMap(s => { if (s.includes('.')) return [[...end(s), -1]]; const [a, b] = s.split('-').map(n => DEFS.pcb.pi[n]); if (b === undefined) return [['b', a, -1]]; const st = Math.abs(b - a) >= 24 ? 24 * Math.sign(b - a) : Math.sign(b - a), r = []; for (let i = a; i !== b; i += st) r.push(['b', i, i + st]); return r; });
     return { name: ex.name, solder, parts, wires: ex.wires.map(([a, b, c], i) => ({ id: 'w' + i, a: end(a), b: end(b), c })) };
   }
   const R = '#d8322b', K = '#22252b', Y = '#f2b90f', Gn = '#1f9d55', Bl = '#2f6fd6', W = '#e9ebee', Or = '#ee7a22', V = '#8a4fc7';
@@ -430,6 +430,10 @@ void loop() {
   // NE555: R2 стоїть між THR/TRIG (ряд 11 унизу) і DIS (через ряд 15)
 
   const has = (P, t) => P.parts.some(p => p.type === t);
+  // той самий скетч, але без макетки: дроти припаяні прямо до виводів плат
+  { const i = EX.findIndex(e => e.name === 'Мелодія через I2S'), w = [['e.5V', 'm.VIN', R], ['e.GND', 'm.GND', K], ['e.6', 'm.DIN', Bl], ['e.5', 'm.BCLK', Y], ['e.4', 'm.LRC', Gn], ['m.+', 's.+', R], ['m.−', 's.−', K]];
+    EX.splice(i + 1, 0, { ...EX[i], name: 'Паяна мелодія', desc: 'ESP32-S3 і підсилювач спаяні дротами напряму, без макетки. Увімкніть колонки.', tag: 'пайка', parts: [['e', 'esp32s3', [0, -8], 0], ['m', 'max98357', [7, 6], 2], ['s', 'speaker', [30, 10], 1]], wires: w, solder: w.flatMap(x => [x[0], x[1]]) }); }
+
   const LESSONS = [
     { name: 'Перше коло', desc: 'Батарейка, резистор, світлодіод', steps: [
       { t: 'Відкрийте «Деталі» й поставте на стіл макетну плату на 400 отворів.', ok: P => has(P, 'bb400') },
