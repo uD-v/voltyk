@@ -43,7 +43,7 @@
       else if (d.mc && d.mc.rgb && s.pw && s.rgb) put(p, -9.8, 5, -0.5, s.rgb.map(v => v / 255), Math.sqrt(Math.max(...s.rgb) / 255) * 0.7);
       else if (d.neo && s.on && s.px) { const n = d.neo / 4, g = d.neo === 16 ? 4 : 2, m = d.neo / g; for (let q = 0; q < g; q++) { const c = [0, 0, 0]; for (let i = q * m; i < (q + 1) * m; i++) if (s.px[i]) for (let k = 0; k < 3; k++) c[k] += s.px[i][k] / 255 / m; const a = (101.25 + (q * m + (m - 1) / 2) * 22.5) * Math.PI / 180, t = Math.max(...c); put(p, d.neo === 16 ? Math.cos(a) * 11.7 : -4.2 + q * 8.4, 6, d.neo === 16 ? Math.sin(a) * 11.7 : 0, c, Math.sqrt(t) * 1.15); } }
     }
-    src.sort((a, b) => b[5] - a[5]); lit.forEach((l, i) => { const q = src[i]; if (!q) { l.intensity = 0; return; } const v = V3.get(q[0].id); l.position.set(q[1], q[2], q[3]); if (v) v.g.localToWorld(l.position); const t = Math.max(...q[4]) || 1; l.color.setRGB(...q[4].map(x => x / t)); l.intensity = q[5] * (night === 2 ? 2.4 : 1.2); });
+    src.sort((a, b) => b[5] - a[5]); lit.forEach((l, i) => { const q = src[i]; if (!q) { l.intensity = 0; return; } const v = V3.get(q[0].id); l.position.set(q[1], q[2], q[3]); if (v) { v.g.updateWorldMatrix(true, false); v.g.localToWorld(l.position); } const t = Math.max(...q[4]) || 1; l.color.setRGB(...q[4].map(x => x / t)); l.intensity = q[5] * (night === 2 ? 2.4 : 1.2); });
   }
   const view = { x: 4, z: -2, d: 118, a: 0, e: 0.98 }; let goal = null;
   function camUpd() { const w = Math.min(1.25, Math.max(0.35, cam.aspect)), k = view.d; cam.position.set(view.x + Math.sin(view.a) * Math.cos(view.e) * k, Math.sin(view.e) * k, view.z + Math.cos(view.a) * Math.cos(view.e) * k); cam.lookAt(view.x, 0, view.z); cam.updateMatrixWorld(); dirty = true; }
