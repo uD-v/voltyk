@@ -161,17 +161,30 @@ apply_nginx() { # apply_nginx http|https: ставить конфіг, а якщ
 
 firewall() { if command -v ufw >/dev/null && [[ $(ufw status 2>/dev/null) == 'Status: active'* ]]; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ok "ufw: відкрито порти 80 і 443"; fi; }
 
+# Одночасно працює лише один certbot: якщо зайнято (напр. йде планове поновлення), чекаємо до 5 хвилин
+run_certbot() {
+  local log i rc; log=$(mktemp)
+  for i in $(seq 1 "${CERTBOT_TRIES:-21}"); do
+    rc=0; certbot "$@" >"$log" 2>&1 || rc=$?
+    if [ "$rc" = 0 ] || [[ $(<"$log") != *'Another instance of Certbot'* ]]; then cat "$log"; rm -f "$log"; return "$rc"; fi
+    [ "$i" != 1 ] || printf '  … працює інший certbot, чекаю, поки завершить (до 5 хвилин)\n'
+    [ "$i" = "${CERTBOT_TRIES:-21}" ] || sleep "${CERTBOT_WAIT:-15}"
+  done
+  rm -f "$log"; warn "Інший certbot так і не завершився. Подивіться, що це: ps aux | grep [c]ertbot"; CERT_BUSY=1; return 1
+}
+
 certificate() {
   step "Отримую сертифікат для $DOMAIN"
   local mail=(--register-unsafely-without-email); [ -z "${LE_EMAIL:-}" ] || mail=(--email "$LE_EMAIL" --no-eff-email)
   install -d -m 755 /etc/letsencrypt/renewal-hooks/deploy; printf '#!/bin/sh\nsystemctl reload nginx\n' >/etc/letsencrypt/renewal-hooks/deploy/voltyk-nginx.sh; chmod 755 /etc/letsencrypt/renewal-hooks/deploy/voltyk-nginx.sh
-  if ! certbot certonly --webroot -w "$WEBROOT" -d "$DOMAIN" --cert-name "$DOMAIN" --non-interactive --agree-tos --keep-until-expiring "${mail[@]}"; then return 1; fi
+  if ! run_certbot certonly --webroot -w "$WEBROOT" -d "$DOMAIN" --cert-name "$DOMAIN" --non-interactive --agree-tos --keep-until-expiring "${mail[@]}"; then return 1; fi
   systemctl enable --now certbot.timer >/dev/null 2>&1 || warn "Не вдалося ввімкнути certbot.timer: перевірте автоматичне поновлення сертифіката"
   ok "Сертифікат є, поновлюватиметься сам"
 }
 
 https_on() { # сертифікат, https-конфіг і перезапуск апки з новою адресою
   if certificate; then write_env "https://$DOMAIN"; apply_nginx https; start_app; return 0; fi
+  [ -z "${CERT_BUSY:-}" ] || return 1
   warn "Сертифікат отримати не вдалося. Найчастіше DNS ще не оновився або провайдер закрив порт 80"; return 1
 }
 
