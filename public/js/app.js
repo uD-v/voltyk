@@ -13,7 +13,7 @@
     const by = new Map(parts.map(p => [p.id, p])), okE = e => Array.isArray(e) && by.has(String(e[0])) && DEFS[by.get(String(e[0])).type].pins[e[1]];
     return { name: String(o.name || 'Без назви').slice(0, 80), parts, wires: o.wires.filter(w => w && okE(w.a) && okE(w.b)).slice(0, 400).map((w, i) => ({ id: 'w' + i, a: [String(w.a[0]), +w.a[1]], b: [String(w.b[0]), +w.b[1]], c: /^#[0-9a-f]{6}$/i.test(w.c) ? w.c : '#2f6fd6' })), solder: (Array.isArray(o.solder) ? o.solder : []).filter(s => Array.isArray(s) && by.has(String(s[0])) && DEFS[by.get(String(s[0])).type].solder && s[1] >= 0 && s[1] < 432 && s[2] >= -1 && s[2] < 432).slice(0, 2000).map(s => [String(s[0]), s[1] | 0, s[2] | 0]) };
   }
-  let P, sim, undo = [], redo = [], saved = '', tool = 'hand', sel = null, wireA = null, night = false, sound = true, dirty = true, lesson = null, uid = 1, brdId = null;
+  let P, sim, undo = [], redo = [], saved = '', tool = 'hand', sel = null, wireA = null, night = 0, sound = true, dirty = true, lesson = null, uid = 1, brdId = null;
   const newId = () => { let i; do i = 'n' + uid++; while (P.parts.some(p => p.id === i) || P.wires.some(w => w.id === i)); return i; };
   const part = id => P.parts.find(p => p.id === id);
 
@@ -25,7 +25,26 @@
   lamp.position.copy(R.lampPos); lamp.target.position.set(10, 0, 4); sc.add(hemi, sun, sun.target, lamp, lamp.target);
   const parts3 = new T.Group(), wires3 = new T.Group(), usb3 = new T.Group(), sol3 = new T.Group(), over = new T.Group(); sc.add(parts3, wires3, usb3, sol3, over);
   const envT = MD.env(rn);
-  function light() { sc.environment = night ? null : envT; hemi.intensity = night ? 0.22 : 0.18; sun.intensity = night ? 0.14 : 1.25; rn.toneMappingExposure = night ? 1 : 0.72; lamp.intensity = night ? 2.6 : 0; sc.background = new T.Color(night ? '#0b1220' : '#e9e4d8'); R.bulbM.color.set(night ? '#fff3d0' : '#cfc8b4'); R.keyM.emissiveIntensity = night ? 1.1 : 0.1; MD.setNight(night); dirty = true; }
+  // світло: 0 день, 1 вечір із лампою, 2 темрява, де світять лише самі деталі
+  const lit = Array.from({ length: 6 }, () => { const l = new T.PointLight('#fff', 0, 46, 2); l.visible = false; sc.add(l); return l; });
+  function light() {
+    const dark = night === 2; sc.environment = night ? null : envT; hemi.intensity = [0.18, 0.22, 0.045][night]; sun.intensity = [1.25, 0.14, 0.02][night]; lamp.intensity = night === 1 ? 2.6 : 0; rn.toneMappingExposure = night ? 1 : 0.72;
+    sc.background = new T.Color(['#e9e4d8', '#0b1220', '#030509'][night]); R.bulbM.color.set(['#cfc8b4', '#fff3d0', '#1a1814'][night]); R.keyM.emissiveIntensity = [0.1, 1.1, 0.35][night]; R.scrM.color.set(dark ? '#5c6068' : '#ffffff'); MD.setNight(!!night); lit.forEach(l => { l.visible = !!night; l.intensity = 0; }); dirty = true;
+  }
+  const LIGHTS = ['День', 'Вечір із лампою', 'Темрява: світять лише деталі'];
+  function setLight(n, say) { night = n; light(); store.set('night', n); if (say) { document.querySelectorAll('.toast.lt').forEach(t => t.remove()); toast(LIGHTS[n]); $('#toasts').lastChild.classList.add('lt'); } }
+  // увечері світлодіоди освітлюють стіл довкола себе
+  const LC = { red: [1, 0.1, 0.05], yellow: [1, 0.7, 0.05], green: [0.1, 1, 0.25], blue: [0.15, 0.35, 1], white: [0.9, 0.95, 1] };
+  function shine() {
+    if (!night) return; const src = [], put = (p, x, y, z, c, k) => { if (k > 0.02) src.push([p, x, y, z, c, k]); };
+    if (sim.running) for (const p of P.parts) {
+      const s = p.s, d = DEFS[p.type]; if (!s) continue;
+      if (p.type === 'led' && !s.burnt) put(p, 0.5, 6, 0, LC[p.props.c], Math.min(1, s.lum || 0) * 0.9); else if (p.type === 'rgb' && s.rgb) put(p, 0.5, 6, 0, s.rgb, Math.max(...s.rgb) * 0.9);
+      else if (d.mc && d.mc.rgb && s.pw && s.rgb) put(p, -9.8, 5, -0.5, s.rgb.map(v => v / 255), Math.sqrt(Math.max(...s.rgb) / 255) * 0.7);
+      else if (d.neo && s.on && s.px) { const n = d.neo / 4, g = d.neo === 16 ? 4 : 2, m = d.neo / g; for (let q = 0; q < g; q++) { const c = [0, 0, 0]; for (let i = q * m; i < (q + 1) * m; i++) if (s.px[i]) for (let k = 0; k < 3; k++) c[k] += s.px[i][k] / 255 / m; const a = (101.25 + (q * m + (m - 1) / 2) * 22.5) * Math.PI / 180, t = Math.max(...c); put(p, d.neo === 16 ? Math.cos(a) * 11.7 : -4.2 + q * 8.4, 6, d.neo === 16 ? Math.sin(a) * 11.7 : 0, c, Math.sqrt(t) * 1.15); } }
+    }
+    src.sort((a, b) => b[5] - a[5]); lit.forEach((l, i) => { const q = src[i]; if (!q) { l.intensity = 0; return; } const v = V3.get(q[0].id); l.position.set(q[1], q[2], q[3]); if (v) v.g.localToWorld(l.position); const t = Math.max(...q[4]) || 1; l.color.setRGB(...q[4].map(x => x / t)); l.intensity = q[5] * (night === 2 ? 2.4 : 1.2); });
+  }
   const view = { x: 4, z: -2, d: 118, a: 0, e: 0.98 }; let goal = null;
   function camUpd() { const w = Math.min(1.25, Math.max(0.35, cam.aspect)), k = view.d; cam.position.set(view.x + Math.sin(view.a) * Math.cos(view.e) * k, Math.sin(view.e) * k, view.z + Math.cos(view.a) * Math.cos(view.e) * k); cam.lookAt(view.x, 0, view.z); cam.updateMatrixWorld(); dirty = true; }
   function resize() { const w = innerWidth, h = innerHeight; rn.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); rn.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); camUpd(); }
@@ -192,7 +211,7 @@
     if (tool === 'iron' || tool === 'pump') { if (pickPin(e) || !P.parts.some(p => DEFS[p.type].solder)) toast(NOPE); return; }
     if (tool === 'wire') { const n = pickPin(e); if (wireA && n && !(o.started && n[0] === wireA[0] && n[1] === wireA[1])) { const a = wireA; wireA = tmpWire = null; if (n[0] !== a[0] || n[1] !== a[1]) addWire(a, n); else marks(); } else if (!n && !o.started) { wireA = tmpWire = null; const h = pick(e); if (h && h.w) { sel = h.w; props(); } marks(); } hud(); return; }
     if (tool === 'meter') { if (o.pin) { const m = sim.meter; if (m.pts.length >= 2) m.pts = []; m.pts.push(o.pin); sim.build(); marks(); hud(); lessonTick(); } return; }
-    const h = o.hit; if (!h) { const r = pickRoom(e); if (r === 'laptop') return openP('code'); if (r === 'lamp') { night = !night; light(); return; } if (r === 'meter' || r === 'iron' || r === 'pump') return setTool(r); sel = null; props(); marks(); return; }
+    const h = o.hit; if (!h) { const r = pickRoom(e); if (r === 'laptop') return openP('code'); if (r === 'lamp') { setLight(night === 1 ? 2 : 1, true); return; } if (r === 'meter' || r === 'iron' || r === 'pump') return setTool(r); sel = null; props(); marks(); return; }
     const p = h.p && part(h.p); if (p && DEFS[p.type].toggle && sim.running) { const k = DEFS[p.type].toggle; p.props[k] = +!+p.props[k]; commit(); }
     sel = h.p || h.w; props(); marks();
   }
@@ -213,7 +232,7 @@
   function openP(n, keep) { const same = openName === n && !keep; for (const k in panels) $(panels[k]).hidden = same || k !== n; openName = same ? null : n; if (openName === 'parts') partList(); if (openName === 'code') codeOpen(); if (openName === 'chk') checkOpen(); if (openName === 'less') lessons(); btns(); props(); lessonTick(); }
   function btns() { document.querySelectorAll('#tools button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.t === tool); b.setAttribute('aria-expanded', b.dataset.t === openName); }); $('#b-les').setAttribute('aria-pressed', openName === 'less'); $('#b-chk').setAttribute('aria-pressed', openName === 'chk'); }
   document.querySelectorAll('#tools button').forEach(b => b.onclick = () => /parts|code/.test(b.dataset.t) ? openP(b.dataset.t) : setTool(b.dataset.t)); document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => openP(openName));
-  $('#b-les').onclick = () => openP('less'); $('#b-chk').onclick = () => openP('chk'); $('#undo').onclick = () => travel(undo, redo); $('#redo').onclick = () => travel(redo, undo); $('#fit').onclick = () => fit(); $('#topv').onclick = () => fit(1.555); $('#night').onclick = () => { night = !night; light(); store.set('night', night); }; $('#snd').onclick = e => { sound = !sound; $('#snd').setAttribute('aria-pressed', sound); $('#sndw').setAttribute('d', sound ? 'M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12' : 'M17 9.5l5 5M22 9.5l-5 5'); };
+  $('#b-les').onclick = () => openP('less'); $('#b-chk').onclick = () => openP('chk'); $('#undo').onclick = () => travel(undo, redo); $('#redo').onclick = () => travel(redo, undo); $('#fit').onclick = () => fit(); $('#topv').onclick = () => fit(1.555); $('#night').onclick = () => setLight((night + 1) % 3, true); $('#snd').onclick = e => { sound = !sound; $('#snd').setAttribute('aria-pressed', sound); $('#sndw').setAttribute('d', sound ? 'M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12' : 'M17 9.5l5 5M22 9.5l-5 5'); };
 
   // список деталей із мініатюрами
   let pics = null; function shots() {
@@ -379,11 +398,11 @@
     if (smoke.length) smokeStep(dt); micTick();
     if (sim.running) { lag = Math.min(60, lag + dt * 1000); const t0 = performance.now(); while (lag >= 1) { sim.tick(); lag--; if (performance.now() - t0 > 14) { lag = 0; break; } } dirty = true; beep(); }
     if (now - lt > 120) { lt = now; if (sim.meter) meterText(); else if (mtLast !== 'off') meterText(); if (sim.running) { live(); if (lesson) lessonTick(); } if (logD) { logD = false; const at = out.scrollHeight - out.scrollTop - out.clientHeight < 40; out.textContent = log; if (at) out.scrollTop = out.scrollHeight; } }
-    if (dirty) { dirty = false; for (const p of P.parts) V3.get(p.id).upd(sim.running && !!p.s); laptop(now); rn.render(sc, cam); }
+    if (dirty) { dirty = false; for (const p of P.parts) V3.get(p.id).upd(sim.running && !!p.s); laptop(now); shine(); rn.render(sc, cam); }
   }
-  window.bench = { frame, get sim() { return sim; }, get P() { return P; }, load: i => { load(make(EX[i])); start(); }, view, setTool, openP, fit, light: v => { night = v; light(); }, pinW, part, cam };
+  window.bench = { frame, get sim() { return sim; }, get P() { return P; }, load: i => { load(make(EX[i])); start(); }, view, setTool, openP, fit, light: v => { night = +v; light(); }, pinW, part, cam };
   function boot() {
-    const root = document.documentElement.dataset.theme; night = store.get('night', root ? root === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches); const was = sane(store.get('last', null)); light(); resize(); hist();
+    const root = document.documentElement.dataset.theme; night = Math.min(2, Math.max(0, Number(store.get('night', root ? root === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches)) || 0)); const was = sane(store.get('last', null)); light(); resize(); hist();
     setProject(was && was.parts.length ? was : make(EX[0]), { fit: false }); fit(0.56, -66); if (goal) { Object.assign(view, goal); goal = null; camUpd(); } setTool('hand'); meterText(true); start(); rn.setAnimationLoop(frame); if (document.fonts) document.fonts.ready.then(() => { dirty = true; lapT = 0; });
   }
   // посилання /s/<id> відкриває копію чужої схеми

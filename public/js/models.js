@@ -5,7 +5,7 @@
   // кольори пишемо в sRGB, а світло рахується лінійно
   const ss = T.Color.prototype.setStyle; T.Color.prototype.setStyle = function (v) { ss.call(this, v); return this.convertSRGBToLinear(); };
   const cache = new Map();
-  const M = (c, r = 0.6, m = 0, o) => { const k = c + '|' + r + '|' + m + '|' + (o ? JSON.stringify(o) : ''); if (!cache.has(k)) cache.set(k, new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o })); return cache.get(k); };
+  const M = (c, r = 0.6, m = 0, o) => { const k = c + '|' + r + '|' + m + '|' + (o ? JSON.stringify(o) : ''); if (!cache.has(k)) cache.set(k, new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m, dithering: true, ...o })); return cache.get(k); };
   const METAL = M('#c9ccd1', 0.3, 0.9), GOLD = M('#d9b04a', 0.35, 0.8), BLACK = M('#1b1c1f', 0.55), WHITE = M('#f1efe9', 0.6);
   const geo = new Map(), gq = (k, f) => { if (!geo.has(k)) geo.set(k, f()); return geo.get(k); };
   const add = (g, ge, m, x, y, z) => { const o = new T.Mesh(ge, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
@@ -410,9 +410,9 @@
     const hinge = cyl(g, 0.95, 62, M('#24272d', 0.45, 0.5), 0, 0, 0); hinge.rotation.z = Math.PI / 2; hinge.position.set(0, top + 0.1, -23.9);
     const lid = new T.Group(); lid.position.set(0, top + 0.35, -24); lid.rotation.x = -1.86; g.add(lid); const LH = 49; add(lid, rslab(W, LH, 1.05, 3.2, 0.3), ALU, 0, 0, LH / 2);
     const under = (w, h, r, y, m, z) => { const o = add(lid, rslab(w, h, 0.1, r, 0.03), m, 0, y, z); o.castShadow = false; return o; }; under(78.6, 47.4, 2.6, -0.06, GLASS, LH / 2 + 0.3);
-    const st = tex(1280, 760, () => { }), sg = new T.PlaneGeometry(74.4, 43.4).rotateX(Math.PI / 2), scr = add(lid, sg, new T.MeshBasicMaterial({ map: st, toneMapped: false }), 0, -0.09, LH / 2 + 0.7); scr.castShadow = scr.receiveShadow = false;
+    const st = tex(1280, 760, () => { }), sg = new T.PlaneGeometry(74.4, 43.4).rotateX(Math.PI / 2), scrM = new T.MeshBasicMaterial({ map: st, toneMapped: false }), scr = add(lid, sg, scrM, 0, -0.09, LH / 2 + 0.7); scr.castShadow = scr.receiveShadow = false;
     const cam = add(lid, new T.CircleGeometry(0.32, 20).rotateX(Math.PI / 2), M('#1d2c4a', 0.1, 0.4), 0, -0.1, LH - 0.95); cam.castShadow = false;
-    return { st, keyM };
+    return { st, keyM, scrM };
   }
 
   /* ---------- кімната ---------- */
@@ -461,7 +461,7 @@
     const ft = tex(1280, 1200, (c, w, h) => { for (let i = 0; i < 20; i++) { const x = (i % 4) * 320, y = Math.floor(i / 4) * 240; c.save(); c.beginPath(); c.rect(x + 6, y + 6, 308, 228); c.clip(); const q = c.createLinearGradient(0, y, 0, y + 240); q.addColorStop(0, '#59626f'); q.addColorStop(1, '#39404b'); c.fillStyle = q; c.fillRect(x, y, 320, 240); const lv = 120 + R() * 40; for (let j = 0; j < 130; j++) { c.save(); c.translate(x + 14 + R() * 292, y + lv + R() * (228 - lv)); c.rotate(R() * 6.3); c.fillStyle = CC[i][0]; c.fillRect(-15, -5.5, 30, 11); c.fillStyle = CC[i][1]; c.fillRect(-8, -5.5, 5, 11); c.fillRect(3, -5.5, 4, 11); c.fillStyle = 'rgba(200,205,212,.8)'; c.fillRect(-27, -1, 12, 2); c.fillRect(15, -1, 12, 2); c.restore(); } c.fillStyle = 'rgba(214,226,242,.3)'; c.fillRect(x, y, 320, 240); c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.moveTo(x + 20, y); c.lineTo(x + 90, y); c.lineTo(x + 30, y + 240); c.lineTo(x - 40, y + 240); c.fill(); c.fillStyle = '#fcfbf6'; c.fillRect(x + 50, y + 26, 220, 58); c.fillStyle = '#1b2a44'; c.font = '700 38px Onest,Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(NM[i], x + 160, y + 57, 206); c.restore(); } });
     const dr = new T.Group(), DP = M('#dfe8f4', 0.12, 0, { transparent: true, opacity: 0.55 }), fm = new T.MeshStandardMaterial({ map: ft, roughness: 0.18 }); for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) { const X = -16.08 + x * 10.72, Y = 37.4 - y * 8.1, out = (x * 7 + y * 3) % 11 === 4 ? 3 : 0, z = 12.2 + out; box(dr, 9.4, 7, 0.5, M('#8995a6', 0.3), X, Y - 3.5, z); if (out) box(dr, 9.2, 5.4, 4, DP, X, Y - 3.5, z - 2.2); const k = gq(`dfr${x},${y}`, () => { const q = new T.PlaneGeometry(9, 6.6), u = q.attributes.uv; for (let i = 0; i < 4; i++) u.setXY(i, (x + u.getX(i)) / 4, 1 - (y + 1 - u.getY(i)) / 5); return q; }); flat(add(dr, k, fm, X, Y, z + 0.27)); rb(dr, 4.4, 0.5, 1.1, M('#c9d6e8', 0.2), X, Y - 2.6, z + 0.7, 0.25, 0.08); } settle('drw', dr); cab.add(dr); cab.position.set(86, -0.6, -58); g.add(cab);
     // ноутбук
-    const lap = new T.Group(); lap.position.set(10, -0.6, -60); g.add(lap); const { st, keyM } = laptop(lap); lap.traverse(o => o.userData.hot = 'laptop');
+    const lap = new T.Group(); lap.position.set(10, -0.6, -60); g.add(lap); const { st, keyM, scrM } = laptop(lap); lap.traverse(o => o.userData.hot = 'laptop');
     // лампа: чавунна основа, дві пари штанг, пружини, шарніри
     const lamp = new T.Group(), RD = M('#c9281f', 0.28, 0.15), ROD = M('#c3c7ce', 0.25, 0.95), rod = (a, b, r = 0.42, m = ROD) => tube(lamp, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], b], r, m, 0.5), A = [0, 5, 0], E = [-9, 37, 0], F = [16, 55, 5];
     lathe(lamp, [[0, 2.6], [2.4, 2.5], [2.8, 2.2], [7.8, 1.7], [9, 1.2], [9.2, 0.5], [9, 0], [0, 0]].reverse(), RD, 0, 0, 0, 56); lathe(lamp, [[0, 5.8], [1.2, 5.7], [1.4, 5], [1.4, 2.4]].reverse(), BLACK); const jt = (p, r = 1.5) => { const j = cyl(lamp, r, 3.4, BLACK, 0, 0, 0, r, 28); j.rotation.x = Math.PI / 2; j.position.set(...p); const w = cyl(lamp, r * 0.55, 1, RD, 0, 0, 0, r * 0.5, 8); w.rotation.x = Math.PI / 2; w.position.set(p[0], p[1], p[2] + 2.1); };
@@ -479,7 +479,7 @@
     decal(met, 20.4, 38.6, 5.93, 'md2', c => { c.translate(10.2, 19.3); ['HOLD', 'RANGE', 'MAX'].forEach((s, i) => txt(c, s, -5.6 + i * 5.6, -6.85, 0.62, '#c9ced6')); [['V', -0.9, '#fff'], ['A', 0, '#ffcf3f'], ['Ω', 0.9, '#8ee0a8']].forEach(([s, a, k]) => txt(c, s, Math.sin(a) * 7.4, 4 - Math.cos(a) * 7.4, 1.9, k)); txt(c, 'OFF', Math.sin(2.6) * 7.3, 4 - Math.cos(2.6) * 7.3, 1, '#ff8a7a'); c.strokeStyle = '#7b828d'; c.lineWidth = 0.12; for (let i = 0; i < 24; i++) { const a = i / 24 * 6.2832; c.beginPath(); c.moveTo(Math.sin(a) * 5.7, 4 - Math.cos(a) * 5.7); c.lineTo(Math.sin(a) * 6.1, 4 - Math.cos(a) * 6.1); c.stroke(); } txt(c, '10A MAX', -4, 12, 0.75, '#ff8a7a'); txt(c, 'COM', -4, 17.8, 0.8, '#c9ced6'); txt(c, 'V Ω mA', 4, 17.8, 0.8, '#c9ced6'); txt(c, '600V CAT III', 4, 12, 0.7, '#ff8a7a'); }, 0, 0, 30);
     for (const [x, c] of [[-4, '#17181b'], [4, '#c9281f']]) { lathe(met, [[0.62, 0], [0.62, 0.9], [0.8, 1], [1.5, 0.9], [1.6, 0]].reverse(), M(c, 0.45), x, 5.9, 14.5, 32); flat(cyl(met, 0.62, 0.1, M('#000', 1), x, 5.95, 14.5)); }
     const dial = dyn(new T.Group()); dial.position.set(0, 5.95, 4); met.add(dial); lathe(dial, [[5.1, 0], [5, 0.5], [4.7, 0.7], [0, 0.75]], M('#3a404b', 0.45), 0, 0, 0, 48); rb(dial, 2, 1.3, 9, M('#4a515d', 0.45), 0, 0.6, 0, 0.9, 0.25); flat(rb(dial, 0.45, 0.06, 2.4, WHITE, 0, 1.88, -3, 0.15, 0.02)); settle('meter', met); met.position.set(88, -0.4, 4); met.rotation.y = -0.22; g.add(met); met.traverse(o => o.userData.hot = 'meter');
-    return { lapT: st, keyM, tools, meterT: mt, met, dial, bulbM, lampPos: new T.Vector3(-46, 41, -38), mat, wall };
+    return { lapT: st, keyM, scrM, tools, meterT: mt, met, dial, bulbM, lampPos: new T.Vector3(-46, 41, -38), mat, wall };
   }
   function env(rn) { // м'яке оточення для відблисків на металі
     const s = new T.Scene(), b = (w, h, d, c, k, x, y, z) => { const m = new T.MeshBasicMaterial({ color: c, side: T.DoubleSide }); m.color.multiplyScalar(k); const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); s.add(o); };
