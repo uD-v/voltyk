@@ -309,6 +309,25 @@ void loop() {
 }
 `, parts: [['b', 'bb830', [8, 0], 0], ['e', 'esp32', 'b18'], ['l', 'led', 'c26', 0, { c: 'blue' }], ['r', 'res', 'd27', 0, { r: 47 }], ['p', 'pot', 'h30', 0, { v: 40 }]],
       wires: [['a11', 'a26', Bl], ['e31', 'B-31', K], ['j30', 'B-30', K], ['j4', 'B+4', R], ['j34', 'B+34', R], ['f32', 'a15', Gn], ['a5', 'T-5', K], ['T-40', 'B-40', K]] },
+    { name: 'ESP32-S3: колір з ручки', desc: 'Вбудований RGB-світлодіод міняє колір, коли крутите потенціометр.', tag: 'ESP', code: `const int KNOB = 4;
+
+void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  int hue = map(analogRead(KNOB), 0, 4095, 0, 767);   // колесо кольорів
+  int part = hue % 256;
+
+  if (hue < 256)      rgbLedWrite(RGB_BUILTIN, 255 - part, part, 0);
+  else if (hue < 512) rgbLedWrite(RGB_BUILTIN, 0, 255 - part, part);
+  else                rgbLedWrite(RGB_BUILTIN, part, 0, 255 - part);
+
+  Serial.println(hue);
+  delay(20);
+}
+`, parts: [['b', 'bb830', [8, 0], 0], ['e', 'esp32s3', 'b24'], ['p', 'pot', 'h30', 0, { v: 60 }]],
+      wires: [['a24', 'T+24', R], ['a3', 'T-3', K], ['T+40', 'B+40', R], ['T-41', 'B-41', K], ['j30', 'B-30', K], ['j34', 'B+34', R], ['f32', 'a21', Gn]] },
     { name: 'ESP8266: Wi-Fi і термометр', desc: 'D1 mini підключається до імітації Wi-Fi й показує дані на OLED.', tag: 'ESP', code: `#include <ESP8266WiFi.h>
 #include <Adafruit_SSD1306.h>
 #include <DHT.h>
