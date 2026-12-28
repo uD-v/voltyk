@@ -65,16 +65,7 @@
     },
     buzzer(p, d) { const g = new T.Group(); legs(g, d); cyl(g, 2.3, 3.4, BLACK, 0, 0.6, 0, 2.25, 36); cyl(g, 0.5, 0.06, M('#000', 1), 0, 4, 0); decal(g, 4, 4, 4.03, 'buz', c => txt(c, '+', 0.8, 2, 1, '#fff')); const o = g; return { g, upd(r) { const k = r && p.s.freq ? (Math.random() - 0.5) * 0.08 : 0; o.children[2].position.x = k; } }; },
     neo8(p, d) { const g = new T.Group(); pcb(g, 25, 4.4, '#17191d', 0, 0, 0.3); const at = Array.from({ length: 8 }, (_, i) => [-7.3 + i * 2.1, 0, 0]); decal(g, 25, 4.4, 0.93, 'neo8', c => { c.translate(12.5, 2.2); d.pins.forEach(q => { pad(c, q.x, q.z, 1.5, 0.72, 0); txt(c, q.n.replace('2', ''), q.x - Math.sign(q.x) * 0.95, q.z, 0.5, '#fff', q.x < 0 ? 'left' : 'right'); }); }, 0, 0, 40); return neo(p, g, at); },
-    neo16(p, d) { // кільце 68 мм: п'ятачки 5V, GND, DI, DO лежать на самій платі між світлодіодами
-      const g = new T.Group(), s = new T.Shape(); s.absarc(0, 0, 13.4, 0, Math.PI * 2); const h = new T.Path(); h.absarc(0, 0, 10, 0, Math.PI * 2, true); s.holes.push(h);
-      add(g, new T.ExtrudeGeometry(s, { depth: 0.6, bevelEnabled: false, curveSegments: 60 }).rotateX(-Math.PI / 2), M('#17191d', 0.45), 0, 0.3, 0);
-      const at = Array.from({ length: 16 }, (_, i) => { const a = (101.25 + i * 22.5) * Math.PI / 180; return [Math.cos(a) * 11.7, Math.sin(a) * 11.7, -a]; });
-      decal(g, 27, 27, 0.93, 'neo16', c => {
-        c.translate(13.5, 13.5); c.strokeStyle = '#4b505a'; c.lineWidth = 0.11; const gap = d.pins.map(q => Math.atan2(q.z, q.x)).sort((a, b) => a - b); for (const r of [10.45, 10.75, 12.65, 12.95]) gap.forEach((a, i) => { const e = i < gap.length - 1 ? gap[i + 1] : gap[0] + Math.PI * 2; c.beginPath(); c.arc(0, 0, r, a + 0.1, e - 0.1); c.stroke(); }); // доріжки оминають п'ятачки
-        at.forEach(([x, z, a]) => { c.save(); c.translate(x, z); c.rotate(-a); c.strokeStyle = '#e8eaee'; c.lineWidth = 0.08; c.strokeRect(-1.25, -1.3, 2.5, 2.6); c.restore(); });
-        d.pins.forEach(q => { const a = Math.atan2(q.z, q.x), L = { DIN: 'DI', DOUT: 'DO' }[q.n] || q.n; pad(c, q.x, q.z, 1.3, 0.8, a - Math.PI / 2); txt(c, L, Math.cos(a) * 10.46, Math.sin(a) * 10.46, 0.62, '#fff', 'center', a - Math.PI / 2, 700); });
-      }, 0, 0, 40); return neo(p, g, at);
-    },
+    neo16: (p, d) => ringN(p, d, 13.4, 10), neo24: (p, d) => ringN(p, d, 12.99, 10.24),
     lcd(p, d) {
       const g = new T.Group(); pcb(g, 34, 14, '#176b3a', -0.6, 0, 0.8); pinsUp(g, d.pins, 1.4); box(g, 28, 2.6, 9.6, M('#22252a', 0.5), 1.4, 1.4, 0);
       decal(g, 34, 14, 1.43, 'lcdl', c => { c.translate(17.6, 7); d.pins.forEach(q => txt(c, q.n, q.x + 0.9, q.z, 0.72, '#fff', 'left')); });
@@ -189,13 +180,13 @@
       box(g, 3.4, 0.5, 1.4, M('#7a4a24', 0.6), 0, 3, 5.4); plugs(g, d, 3, 5.6, [[-1, 3.3], [1, 3.3]]); return { g, upd(r) { const v = r ? Math.min(1, Math.max(p.s.lvl || 0, p.s.freq ? 0.4 : 0)) : 0; k.position.y = v > 0.004 ? (Math.random() - 0.5) * 0.35 * Math.sqrt(v) : 0; } };
     },
     max98357(p, d) {
-      const g = new T.Group(), H = d.pins.slice(0, 7); H.forEach(q => cyl(g, 0.13, 3.8, GOLD, q.x, -1.6, 0, 0.13, 8)); box(g, 7, 0.9, 0.9, BLACK, 0, 0.6, 0); pcb(g, 7.6, 9.4, '#1b2f86', 0, -3.8, 1.5, 0.35); H.forEach(q => cyl(g, 0.34, 0.26, TINW, q.x, 2.1, 0, 0.1, 12));
+      const g = new T.Group(), H = d.pins.slice(0, 7); g.userData.hdr = [...H.map(q => cyl(g, 0.13, 3.2, GOLD, q.x, -1.6, 0, 0.13, 8)), box(g, 7, 0.9, 0.9, BLACK, 0, 0.6, 0)]; pcb(g, 7.6, 9.4, '#1b2f86', 0, -3.8, 1.5, 0.35); H.forEach(q => cyl(g, 0.34, 0.26, TINW, q.x, 2.1, 0, 0.1, 12));
       decal(g, 7.6, 9.4, 2.13, 'max983', c => { c.translate(3.8, 8.5); holes(c, [[-3, -6.4, 0.34], [3, -6.4, 0.34]]); H.forEach(q => txt(c, q.n, q.x, -0.62, 0.5, '#fff', 'left', -Math.PI / 2)); txt(c, 'MAX98357A', 0, -4.9, 0.62, '#dfe6ff'); }, 0, -3.8, 50); chip(g, 1.5, 1.5, 4, 0, 2.1, -3.5, '', true); [[-1.9, -3.2], [1.9, -3.2], [-1.9, -4], [1.9, -4]].forEach(([x, z], i) => smd(g, i % 2 ? 'c' : 'r', x, 2.1, z));
       const tb = M('#1f8a4c', 0.4); rb(g, 4.2, 2.7, 2.6, tb, 0, 2.1, -7.2, 0.12, 0.08); for (const x of [-1, 1]) { cyl(g, 0.68, 0.06, M('#0f4a28', 0.8), x, 4.79, -7.1); cyl(g, 0.56, 0.12, STEEL, x, 4.78, -7.1); flat(box(g, 0.92, 0.03, 0.14, M('#26282c', 0.8), x, 4.89, -7.1)).rotation.y = 0.6 + x; flat(box(g, 1, 1, 0.05, M('#0c2416', 0.8), x, 2.6, -8.51)); } decal(g, 4.2, 1, 4.82, 'mxpm', c => { txt(c, '+', 1.1, 0.5, 0.8); txt(c, '−', 3.1, 0.5, 0.8); }, 0, -6.05, 50);
       return { g };
     },
     inmp441(p, d) {
-      const g = new T.Group(); d.pins.forEach(q => { cyl(g, 0.13, 3.7, GOLD, q.x, -1.6, q.z, 0.13, 8); cyl(g, 0.34, 0.26, TINW, q.x, 2, q.z, 0.1, 12); }); for (const z of [-2, 2]) box(g, 3, 0.8, 0.9, BLACK, 0, 0.6, z); add(g, gq('inmp', () => { const e = new T.CylinderGeometry(2.95, 2.95, 0.6, 48); e.translate(0, 1.7, 0); return e; }), M('#1a1c21', 0.4), 0, 0, 0);
+      const g = new T.Group(); g.userData.hdr = [...d.pins.map(q => cyl(g, 0.13, 3.1, GOLD, q.x, -1.6, q.z, 0.13, 8)), ...[-2, 2].map(z => box(g, 3, 0.8, 0.9, BLACK, 0, 0.6, z))]; d.pins.forEach(q => cyl(g, 0.34, 0.26, TINW, q.x, 2, q.z, 0.1, 12)); add(g, gq('inmp', () => { const e = new T.CylinderGeometry(2.95, 2.95, 0.6, 48); e.translate(0, 1.7, 0); return e; }), M('#1a1c21', 0.4), 0, 0, 0);
       decal(g, 5.9, 5.9, 2.03, 'inmpl', c => { c.translate(2.95, 2.95); d.pins.forEach(q => txt(c, q.n, q.x * 1.0, q.z * 0.62, 0.42)); c.strokeStyle = '#d7b05a'; c.lineWidth = 0.07; c.beginPath(); c.arc(0, 0, 2.75, 0, 7); c.stroke(); }, 0, 0, 70); rb(g, 1.9, 0.5, 1.4, NICKEL, -0.2, 2, 0, 0.25, 0.1); flat(cyl(g, 0.16, 0.02, M('#000', 1), 0.3, 2.5, 0)); smd(g, 'c', 1.55, 2, 0, 1.57);
       const m = new T.MeshStandardMaterial({ color: '#234', emissive: '#4ad07a', emissiveIntensity: 0, transparent: true, opacity: 0 }), rg = add(g, gq('hearr', () => new T.TorusGeometry(3.3, 0.1, 6, 48).rotateX(-Math.PI / 2)), m, 0, 2.3, 0); rg.castShadow = false; rg.raycast = () => { }; dyn(rg); return { g, upd(r) { const v = r && p.s.used ? Math.min(1, (p.s.lvl || 0) * 2) : 0; m.opacity = v; m.emissiveIntensity = 1.6; rg.scale.setScalar(1 + v * 0.35); } };
     },
@@ -326,6 +317,17 @@
   }
 
   const pad = (c, x, z, w, h, a) => { c.save(); c.translate(x, z); c.rotate(a); c.fillStyle = '#d5d9e0'; c.fillRect(-w / 2, -h / 2, w, h); c.fillStyle = '#f2f4f7'; c.fillRect(-w / 2 + 0.08, -h / 2 + 0.08, w - 0.16, h * 0.4); c.restore(); };
+  function ringN(p, d, R1, R0) { // кільце: п'ятачки лежать на самій платі між світлодіодами
+      const N = d.neo, [RL, A0] = d.ring;
+      const g = new T.Group(), s = new T.Shape(); s.absarc(0, 0, R1, 0, Math.PI * 2); const h = new T.Path(); h.absarc(0, 0, R0, 0, Math.PI * 2, true); s.holes.push(h);
+      add(g, new T.ExtrudeGeometry(s, { depth: 0.6, bevelEnabled: false, curveSegments: 60 }).rotateX(-Math.PI / 2), M('#17191d', 0.45), 0, 0.3, 0);
+      const at = Array.from({ length: N }, (_, i) => { const a = (A0 + i * 360 / N) * Math.PI / 180; return [Math.cos(a) * RL, Math.sin(a) * RL, -a]; });
+      decal(g, 27, 27, 0.93, 'neo' + N, c => {
+        c.translate(13.5, 13.5); c.strokeStyle = '#4b505a'; c.lineWidth = 0.11; const gap = d.pins.map(q => Math.atan2(q.z, q.x)).sort((a, b) => a - b); for (const r of [R0 + 0.2, R0 + 0.42, R1 - 0.42, R1 - 0.2]) gap.forEach((a, i) => { const e = i < gap.length - 1 ? gap[i + 1] : gap[0] + Math.PI * 2; c.beginPath(); c.arc(0, 0, r, a + 0.1, e - 0.1); c.stroke(); }); // доріжки оминають п'ятачки
+        at.forEach(([x, z, a]) => { c.save(); c.translate(x, z); c.rotate(-a); c.strokeStyle = '#e8eaee'; c.lineWidth = 0.08; c.strokeRect(-1.25, -1.3, 2.5, 2.6); c.restore(); });
+        d.pins.forEach(q => { const a = Math.atan2(q.z, q.x), L = { DIN: 'DI', DOUT: 'DO' }[q.n] || q.n; pad(c, q.x, q.z, 1.3, N > 16 ? 0.7 : 0.8, a - Math.PI / 2); txt(c, L, Math.cos(a) * (R0 + 0.42), Math.sin(a) * (R0 + 0.42), N > 16 ? 0.5 : 0.62, '#fff', 'center', a - Math.PI / 2, 700); });
+      }, 0, 0, 40); return neo(p, g, at);
+  }
   function neo(p, g, at) { // корпус 5050: контакти, лінза, кристал
     const L = at.map(([x, z, a = 0]) => {
       const k = new T.Group(); k.position.set(x, 0.9, z); k.rotation.y = a; g.add(k); for (const s of [-1, 1]) for (const t of [-0.62, 0.62]) box(k, 0.42, 0.42, 0.5, GOLD, t, 0, s * 0.98); box(k, 1.96, 0.62, 1.96, WHITE, 0, 0.04, 0);

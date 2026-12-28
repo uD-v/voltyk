@@ -35,3 +35,10 @@ test('мова скетчів', () => {
   for (const [b, want, pre] of [['int x=32767; x++; Serial.print(x);', '-32768'], ['Serial.print(1000*60);', '-5536'], ['Serial.print(7/2); Serial.print(7/2.0);', '33.50'], ['int a[3]={1,2,3}; int s=0; for(int v=0;v<3;v++) s+=a[v]++; Serial.print(s); Serial.print(a[0]);', '62'], ['String s="ab"; s+=5; s.toUpperCase(); Serial.print(s+1.5);', 'AB51.50'], ['Serial.print(fib(10));', '55', 'int fib(int n){return n<2?n:fib(n-1)+fib(n-2);}'], ['Serial.print(SQ(3+1)); Serial.print(255,HEX);', '16FF', '#define SQ(x) ((x)*(x))'], ['float f=1.5; if(f>1.2) Serial.print("a"); if(f<2.0) Serial.print("b"); if(f>=1.5) Serial.print("c");', 'abc'], ['unsigned long t=millis(); Serial.print(t-5>1000);', '1']]) assert.equal(sketch(b, pre), want, b);
   assert.match(sketch('int x=5'), /^ERR \d+: Бракує крапки з комою/); assert.match(sketch('digtalWrite(1,1);'), /Невідома функція/); assert.match(sketch('int a[2]; a[5]=1;'), /Вихід за межі масиву/);
 });
+
+test('кожен дріт паяють окремо, перегрітий вивід не проводить', () => {
+  const p = B.make(B.EX.find(e => e.name === 'Паяна мелодія')), w = p.wires.find(q => q.a[0] === 'm' || q.b[0] === 'm'), say = () => B.check(p).map(c => c.m).join();
+  assert.equal(say(), ''); p.wires.push({ id: 'x', a: [...w.a], b: [...w.b], c: '#000000', s: 0 }); assert.match(say(), /не припаяно/); p.wires.at(-1).s = 3; assert.equal(say(), '');
+  p.burn = [[...w.a]]; assert.match(say(), /перегріто/); const N = B.netlist(p), q = i => N.by.get(i[0]); assert.notEqual(N.net(q(w.a), w.a[1]), N.net(q(w.b), w.b[1]));
+  const old = { ...B.make(B.EX.find(e => e.name === 'Паяний ліхтарик')), sv: undefined }; old.wires.forEach(v => { delete v.s; }); old.parts.forEach(v => { delete v.l; }); B.settle(old); assert.equal(B.check(old).length, 0);
+});

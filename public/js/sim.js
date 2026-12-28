@@ -123,7 +123,9 @@
       note: p => p.props.src === 'mic' ? 'Звук обробляється лише у вашому браузері й нікуди не надсилається.' : 'L/R на GND: лівий канал, на VDD: правий.',
       stamp(p, c) { c.R(c.n(p, 'VDD'), c.n(p, 'GND'), 2300); }, post(p, c) { const g = c.v(c.n(p, 'GND')), v = LOW(p.s, 'vp', c.v(c.n(p, 'VDD')) - g, 0.004); p.s.on = v > 1.6; if (v < -1) c.warn(p, 'Живлення підключено навпаки: поміняйте VDD і GND'); if (v > 3.75) c.warn(p, `INMP441 живиться лише від 3,3 В, а отримав ${v.toFixed(1)}: згорить`); p.s.ch = c.n(p, 'L/R') !== -2 && c.v(c.n(p, 'L/R')) - g > 1.6 ? 'R' : 'L'; p.s.lvl = (p.s.lvl || 0) * 0.99; p.s.info = !p.s.on ? 'немає живлення' : p.s.used ? `слухає, ${p.s.ch === 'L' ? 'лівий' : 'правий'} канал` : 'скетч його не читає'; } },
     neo8: { name: 'Стрічка WS2812', desc: '8 кольорових світлодіодів', cat: 'light', pins: [['GND', -11, -1, 'g'], ['5V', -11, 1, 'v'], ['DIN', -11, 0], ['GND2', 11, -1, 'g'], ['5V2', 11, 1, 'v'], ['DOUT', 11, 0]].map(([n, x, z, b]) => ({ n, x, z, b })), pinY: 1, pads: true, neo: 8, ...mod('5V', 'GND', 120, 3.5) },
-    neo16: { name: 'Кільце WS2812', desc: '16 кольорових світлодіодів', cat: 'light', pins: [['GND', -4, 11], ['5V', -8, 8], ['DIN', 0, 12], ['DOUT', 4, 11]].map(([n, x, z]) => ({ n, x, z })), pinY: 1, pads: true, neo: 16, ...mod('5V', 'GND', 80, 3.5) },
+    neo16: { name: 'Кільце WS2812', desc: '16 кольорових світлодіодів', cat: 'light', pins: [['GND', -4, 11], ['5V', -8, 8], ['DIN', 0, 12], ['DOUT', 4, 11]].map(([n, x, z]) => ({ n, x, z })), pinY: 1, pads: true, neo: 16, ring: [11.7, 101.25], ...mod('5V', 'GND', 80, 3.5) },
+
+    neo24: { name: 'Кільце WS2812, 24', desc: '24 кольорові світлодіоди, 66 мм', cat: 'light', pins: [['GND', -3, 11], ['5V', 3, 11], ['DIN', -6, 10], ['DOUT', 6, 10]].map(([n, x, z]) => ({ n, x, z })), pinY: 1, pads: true, neo: 24, ring: [11.6, 97.5], ...mod('5V', 'GND', 60, 3.5) },
 
     lcd: { name: 'Екран LCD 1602', desc: '2 рядки по 16 знаків, I2C 0x27', cat: 'disp', pins: ['GND', 'VCC', 'SDA', 'SCL'].map((n, i) => ({ n, x: -17, z: i - 2 })), pinY: 2, i2c: [0x27, 0x3f], ...mod('VCC', 'GND', 220, 4) },
     oled: { name: 'Екран OLED 0,96″', desc: '128×64 точки, I2C 0x3C', cat: 'disp', plug: true, pins: row(['GND', 'VCC', 'SCL', 'SDA'], -1, -5), i2c: [0x3c, 0x3d], ...mod('VCC', 'GND', 300, 2.8) },
@@ -197,15 +199,27 @@
 
   const joints = proj => { const s = new Set(); for (const [id, i, j] of proj.solder || []) { s.add(id + '.' + i); if (j >= 0) s.add(id + '.' + j); } return s; };
 
+  // кожен кінець дроту й кожна ніжка тримаються в припої окремо: w.s (1 і 2: кінці), p.l (ніжки на платі під пайку)
+  function settle(proj) { // схеми без цих позначок: усе, що стоїть у припої, вважаємо припаяним
+    if (proj.sv === 2) return proj; const js = joints(proj), hm = holeMap(proj.parts); proj.sv = 2;
+    for (const w of proj.wires) w.s = +js.has(w.a[0] + '.' + w.a[1]) | js.has(w.b[0] + '.' + w.b[1]) << 1;
+    for (const p of proj.parts) if (DEFS[p.type].plug) { const l = DEFS[p.type].pins.flatMap((_, i) => { const h = hm.get(pinPos(p, i).join()); return h && DEFS[h.p.type].solder && js.has(h.p.id + '.' + h.i) ? [i] : []; }); if (l.length) p.l = l; } return proj;
+  }
+  // чи є контакт: кінець дроту e (біт 1 або 2) і ніжка i деталі p в отворі h
+  function contacts(proj) {
+    const js = joints(proj), burn = new Set((proj.burn || []).map(b => b[0] + '.' + b[1])), old = proj.sv !== 2;
+    return { js, burn, end: (w, bit, q, i) => { const k = q.id + '.' + i; return !burn.has(k) && (js.has(k) ? old || !!(w.s & bit) : !DEFS[q.type].solder); }, leg: (p, i, h) => !burn.has(p.id + '.' + i) && !burn.has(h.p.id + '.' + h.i) && (!DEFS[h.p.type].solder || js.has(h.p.id + '.' + h.i) && (old || (p.l || []).includes(i))) };
+  }
+
   function netlist(proj) {
     const par = new Map(), f = k => { let r = k; while (par.has(r) && par.get(r) !== r) r = par.get(r); while (k !== r) { const n = par.get(k); par.set(k, r); k = n; } return r; }, u = (a, b) => { a = f(a); b = f(b); if (!par.has(a)) par.set(a, a); if (a !== b) par.set(b, a); };
     const hm = holeMap(proj.parts), key = (id, i) => id + '.' + i, by = new Map(proj.parts.map(p => [p.id, p]));
     // на платі під пайку ніжка й дріт з'єднані з п'ятачком, лише якщо там є припій
-    const js = joints(proj), held = (p, i) => !DEFS[p.type].solder || js.has(key(p.id, i));
+    const C = contacts(proj);
     const nk = (p, i) => { const b = DEFS[p.type].pins[i].b; return b ? p.id + ':' + b : key(p.id, i); };
-    for (const p of proj.parts) if (DEFS[p.type].plug) DEFS[p.type].pins.forEach((q, i) => { const [x, z] = pinPos(p, i), h = hm.get(x + ',' + z); if (h && held(h.p, h.i)) u(nk(h.p, h.i), nk(p, i)); });
+    for (const p of proj.parts) if (DEFS[p.type].plug) DEFS[p.type].pins.forEach((q, i) => { const [x, z] = pinPos(p, i), h = hm.get(x + ',' + z); if (h && C.leg(p, i, h)) u(nk(h.p, h.i), nk(p, i)); });
     for (const [id, i, j] of proj.solder || []) if (j >= 0 && by.has(id)) u(key(id, i), key(id, j));
-    for (const w of proj.wires) { const a = by.get(w.a[0]), b = by.get(w.b[0]); if (a && b) u(held(a, w.a[1]) ? nk(a, w.a[1]) : w.id + ':a', held(b, w.b[1]) ? nk(b, w.b[1]) : w.id + ':b'); }
+    for (const w of proj.wires) { const a = by.get(w.a[0]), b = by.get(w.b[0]); if (a && b) u(C.end(w, 1, a, w.a[1]) ? nk(a, w.a[1]) : w.id + ':a', C.end(w, 2, b, w.b[1]) ? nk(b, w.b[1]) : w.id + ':b'); }
     return { net: (p, i) => f(nk(p, i)), hm, by };
   }
 
@@ -303,20 +317,20 @@
       for (const p of this.mcus) {
         const m = p.m; if (!m || !m.vm || m.dead) continue;
         if (!p.s.pw) { m.off = true; m.tone.fill(0); continue; }
-        if (m.off) { m.off = false; for (const k of ['mode', 'out', 'lvl']) m[k].fill(0); m.pwm.fill(-1); m.isr = []; m.servo = []; m.i2s = null; p.s.rgb = null; m.vm = new Cpp.VM(m.vm.p, m); m.vm.t = T; } // подали живлення: скетч стартує спочатку
+        if (m.off) { m.off = false; for (const k of ['mode', 'out', 'lvl']) m[k].fill(0); m.pwm.fill(-1); m.isr = []; m.servo = []; m.i2s = []; p.s.rgb = null; m.vm = new Cpp.VM(m.vm.p, m); m.vm.t = T; } // подали живлення: скетч стартує спочатку
         for (let i = 0; i < m.mc.np; i++) { if (m.tend[i] && T > m.tend[i]) { m.tone[i] = 0; m.tend[i] = 0; } }
         try {
           for (const q of m.isr) if (q) { const v = read(m, q.pin); if (v !== q.last) { const go = q.mode === 1 || (q.mode === 3 && v) || (q.mode === 2 && !v); q.last = v; if (go) m.vm.interrupt(q.fn); } }
           m.vm.run(T);
         } catch (e) { if (!(e instanceof Cpp.CErr)) throw e; m.dead = true; this.onSerial(p, `\n[рядок ${e.line}] ${e.message}\n`); this.warn(p.id, `Скетч зупинився, рядок ${e.line}: ${e.message}`); }
-        if (m.i2s) this.play(m);
+        for (const o of m.i2s || []) this.play(m, o);
         for (let i = 0; i < m.mc.np; i++) { if (m.tone[i]) { m.lvl[i] ^= 1; } else if (m.pwm[i] >= 0) { m.acc[i] += m.pwm[i]; if (m.acc[i] >= 255) { m.acc[i] -= 255; m.lvl[i] = 1; } else m.lvl[i] = 0; } else m.lvl[i] = m.out[i]; }
       }
       this.solve(1e-3); this.t += 0.001;
     }
     // звук, надісланий по I2S за цей крок: шукаємо підсилювачі на тих самих лініях і динаміки на їхніх виходах
-    play(m) {
-      const o = m.i2s; if (!o.out.length) return; const L = o.out, c = this.c, N = m.nn; o.out = [];
+    play(m, o) {
+      if (!o.out.length) return; const L = o.out, c = this.c, N = m.nn; o.out = [];
       for (const a of this.parts) if (a.type === 'max98357' && a.s.on && N[o.bclk] >= 0 && c.n(a, 'BCLK') === N[o.bclk] && c.n(a, 'LRC') === N[o.ws] && c.n(a, 'DIN') === N[o.dout]) {
         const k = 10 ** ((a.s.gain - 9) / 20), f = new Float32Array(L.length / 2); let e = 0; for (let i = 0; i < f.length; i++) { const l = L[i * 2], r = L[i * 2 + 1], v = Math.max(-1, Math.min(1, k * (a.s.ch === 'L' ? l : a.s.ch === 'R' ? r : (l + r) / 2))); f[i] = v; e += v * v; }
         const lvl = Math.min(1, Math.sqrt(e / f.length) * 1.4); a.s.lvl = Math.max(a.s.lvl || 0, lvl); const s = this.parts.find(q => q.type === 'speaker' && c.n(q, '+') !== -2 && [[0, 1], [1, 0]].some(([x, y]) => q._n[x] === c.n(a, '+') && q._n[y] === c.n(a, '−'))); if (s) { s.s.lvl = Math.max(s.s.lvl || 0, lvl); if (this.onAudio) this.onAudio(s.id, f, o.rate); }
@@ -439,8 +453,8 @@
   };
   const I2S = { make: () => ({ bclk: -1, ws: -1, dout: -1, din: -1, on: false }), m: {
     setPins: ['V', (vm, o, a) => { [o.bclk, o.ws, o.dout] = a; o.din = a[3] ?? -1; [o.bclk, o.ws].forEach(i => chkPin(vm, i)); for (const i of [o.dout, o.din]) if (i >= 0) chkPin(vm, i); }],
-    begin: ['B', (vm, o, a) => { if (o.bclk < 0) vm.err('Спершу викличте setPins(BCLK, WS, DOUT, DIN)'); const [, rate, bits, slots] = a; if (!(rate >= 4000 && rate <= 96000) || ![16, 24, 32].includes(bits)) return 0; const m = vm.host; Object.assign(o, { rate, bits, slots: slots === 2 ? 2 : 1, acc: [], na: 0, out: [], rq: [], tx: vm.t, rx: vm.t, on: true }); for (const i of [o.bclk, o.ws]) { m.mode[i] = 1; m.pwm[i] = 127; } if (o.dout >= 0) m.mode[o.dout] = 1; m.i2s = o; return 1; }],
-    end: ['V', (vm, o) => { o.on = false; vm.host.i2s = null; }], available: ['I', (vm, o) => o.on ? 512 : 0],
+    begin: ['B', (vm, o, a) => { if (o.bclk < 0) vm.err('Спершу викличте setPins(BCLK, WS, DOUT, DIN)'); const [, rate, bits, slots] = a; if (!(rate >= 4000 && rate <= 96000) || ![16, 24, 32].includes(bits)) return 0; const m = vm.host; Object.assign(o, { rate, bits, slots: slots === 2 ? 2 : 1, acc: [], na: 0, out: [], rq: [], tx: vm.t, rx: vm.t, on: true }); for (const i of [o.bclk, o.ws]) { m.mode[i] = 1; m.pwm[i] = 127; } if (o.dout >= 0) m.mode[o.dout] = 1; m.i2s = [...(m.i2s || []).filter(q => q !== o), o]; return 1; }],
+    end: ['V', (vm, o) => { o.on = false; vm.host.i2s = (vm.host.i2s || []).filter(q => q !== o); }], available: ['I', (vm, o) => o.on ? 512 : 0],
     write: ['U', (vm, o, a, t) => { if (!o.on) return 0; vm.t += 0.4; const [d, n] = a; if (Array.isArray(d)) { const z = SZ[t[0]] || 1, k = Math.min(d.length, Math.floor((n ?? d.length * z) / z)); for (let i = 0; i < k; i++) for (let b = 0; b < z; b++) push(vm, o, d[i] >> (8 * b) & 255); return k * z; } if (n === undefined) { push(vm, o, d & 255); return 1; } for (let b = 0; b < n && b < 4; b++) push(vm, o, d >> (8 * b) & 255); return n; }],
     read: ['I', (vm, o) => { vm.t += 0.4; return o.on ? pull(vm, o) : -1; }],
     readBytes: ['U', (vm, o, [d, n], t) => { if (!o.on) return 0; if (!Array.isArray(d)) vm.err('readBytes читає в масив'); const z = SZ[t[0]] || 1, k = Math.min(d.length, Math.floor(n / z)), ty = t[0] === 'S' ? 'C' : t[0][1]; for (let i = 0; i < k; i++) { let q = 0; for (let b = 0; b < z; b++) q |= pull(vm, o) << (8 * b); d[i] = Cpp.wrap(ty, q); } return k * z; }]
@@ -472,11 +486,11 @@
     const gs0 = new Set(parts.filter(p => DEFS[p.type].mcu).map(p => N.net(p, DEFS[p.type].pi.GND)));
     const src = parts.filter(p => DEFS[p.type].mcu || DEFS[p.type].cat === 'power');
     if (!src.length) add(null, 'Немає джерела живлення: додайте Arduino або батарейку');
-    const js = joints(proj);
-    for (const w of proj.wires) for (const e of [w.a, w.b]) { const q = N.by.get(e[0]); if (q && DEFS[q.type].solder && !js.has(q.id + '.' + e[1])) add(q, `Дріт в отворі ${DEFS[q.type].pins[e[1]].n} не припаяно`); }
+    const C = contacts(proj); for (const [id, i] of proj.burn || []) { const q = N.by.get(id); if (q) add(q, `Вивід ${DEFS[q.type].pins[i].n} перегріто паяльником: контакту немає. Оберіть деталь і замініть її`); }
+    for (const w of proj.wires) for (const [e, bit] of [[w.a, 1], [w.b, 2]]) { const q = N.by.get(e[0]); if (q && !C.burn.has(q.id + '.' + e[1]) && !C.end(w, bit, q, e[1])) add(q, `Дріт ${DEFS[q.type].solder ? 'в отворі' : 'на виводі'} ${DEFS[q.type].pins[e[1]].n} не припаяно`); }
     for (const p of parts) {
       const d = DEFS[p.type], P = d.pi;
-      if (d.plug) { const dry = d.pins.filter((q, i) => { const h = N.hm.get(pinPos(p, i).join()); return h && DEFS[h.p.type].solder && !js.has(h.p.id + '.' + h.i); }).map(q => q.n); if (dry.length) add(p, `Не припаяно ніжки: ${dry.join(', ')}`); }
+      if (d.plug) { const dry = d.pins.filter((q, i) => { const h = N.hm.get(pinPos(p, i).join()); return h && DEFS[h.p.type].solder && !C.burn.has(p.id + '.' + i) && !C.leg(p, i, h); }).map(q => q.n); if (dry.length) add(p, `Не припаяно ніжки: ${dry.join(', ')}`); }
       if (d.mcu && N.net(p, P['5V']) === N.net(p, P.GND)) add(p, '5V і GND з’єднані напряму: це коротке замикання');
       if (d.cat === 'power') { if (N.net(p, 0) === N.net(p, 1)) add(p, 'Плюс і мінус батареї з’єднані напряму'); else if (lone(p, '+') !== lone(p, '−')) add(p, 'Підключено лише один вивід батареї, коло не замкнене'); }
       if (['led', 'res', 'diode', 'cap', 'ccap', 'speaker', 'ldr', 'ntc', 'buzzer'].includes(p.type)) {
@@ -497,5 +511,5 @@
     if (sim) for (const w of sim.warns.values()) r.push(w);
     return r;
   }
-  G.Bench = { bands, realR, fmtC, DEFS, CATS, Sim, HOST, hostOf, rot, pinPos, holeMap, plugged, netlist, joints, check, fmtR, pinName };
+  G.Bench = { bands, realR, fmtC, DEFS, CATS, Sim, HOST, hostOf, rot, pinPos, holeMap, plugged, netlist, joints, settle, contacts, check, fmtR, pinName };
 })(typeof window !== 'undefined' ? window : globalThis);

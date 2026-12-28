@@ -1,7 +1,7 @@
 // Готові схеми й уроки. Деталь: [id, тип, отвір|[x,z], поворот, властивості]; перша ніжка стає в названий отвір.
 (function (G) {
   'use strict';
-  const { DEFS, rot, pinPos } = G.Bench;
+  const { DEFS, rot, pinPos, settle } = G.Bench;
   const UNO = ['u', 'uno', [-21, 0], 1], BB = ['b', 'bb400', [8, 0], 0];
   const DEFAULT = 'void setup() {\n  // виконається один раз\n}\n\nvoid loop() {\n  // повторюється без кінця\n}\n';
   function make(ex) {
@@ -13,10 +13,12 @@
     }
     const end = s => { const i = s.indexOf('.'), id = i < 0 ? 'b' : s.slice(0, i), n = i < 0 ? s : s.slice(i + 1), k = DEFS[by[id].type].pi[n]; if (k === undefined) throw new Error('немає виводу ' + s); return [id, k]; };
     const solder = (ex.solder || []).flatMap(s => { if (s.includes('.')) return [[...end(s), -1]]; const [a, b] = s.split('-').map(n => DEFS.pcb.pi[n]); if (b === undefined) return [['b', a, -1]]; const st = Math.abs(b - a) >= 24 ? 24 * Math.sign(b - a) : Math.sign(b - a), r = []; for (let i = a; i !== b; i += st) r.push(['b', i, i + st]); return r; });
-    return { name: ex.name, solder, parts, wires: ex.wires.map(([a, b, c], i) => ({ id: 'w' + i, a: end(a), b: end(b), c })) };
+    return settle({ name: ex.name, solder, parts, ...(ex.case ? { case: JSON.parse(JSON.stringify(ex.case)) } : {}), wires: ex.wires.map(([a, b, c], i) => ({ id: 'w' + i, a: end(a), b: end(b), c })) });
   }
   const R = '#d8322b', K = '#22252b', Y = '#f2b90f', Gn = '#1f9d55', Bl = '#2f6fd6', W = '#e9ebee', Or = '#ee7a22', V = '#8a4fc7';
   const GND = ['u.GND3', 'B-2', K], P5 = ['u.5V', 'B+1', R];
+  // асистент: одна шина I2S на мікрофон і підсилювач, усе на пайці
+  const AW = [['e.3V3', 'i.VDD', R], ['e.GND', 'i.GND', K], ['e.GND', 'i.L/R', K], ['e.5', 'i.SCK', Y], ['e.4', 'i.WS', Gn], ['e.7', 'i.SD', Bl], ['e.5V', 'm.VIN', R], ['e.GND2', 'm.GND', K], ['e.5', 'm.BCLK', Y], ['e.4', 'm.LRC', Gn], ['e.6', 'm.DIN', Or], ['m.+', 's.+', R], ['m.−', 's.−', K], ['e.5V', 'n.5V', R], ['e.GND3', 'n.GND', K], ['e.18', 'n.DIN', Bl]];
   const EX = [
     { name: 'Блимання', desc: 'Перша програма: світлодіод вмикається і гасне щопівсекунди.', tag: 'початок', parts: [UNO, BB, ['l', 'led', 'c12'], ['r', 'res', 'd13', 0, { r: 220 }]],
       wires: [['u.D13', 'a12', Y], ['e17', 'g17', K], ['j17', 'B-17', K], GND],
@@ -386,6 +388,100 @@ void loop() {
 }
 `, parts: [['b', 'bb830', [8, 0], 0], ['e', 'esp32s3', 'b24'], ['m', 'inmp441', 'd32', 0, { src: 'beat', a: 60 }]],
       wires: [['a24', 'T+24', R], ['a3', 'T-3', K], ['a32', 'T-32', K], ['T-41', 'B-41', K], ['T+40', 'B+40', R], ['j32', 'B-32', K], ['j33', 'B+33', R], ['a20', 'a34', Bl], ['a21', 'a33', Y], ['a19', 'j34', Gn]] },
+    { name: 'Голосовий асистент', desc: 'ESP32-S3, мікрофон, підсилювач, динамік і кільце на 24 світлодіоди. Шість режимів світла. Корпус уже готовий.', tag: 'пайка', code: `#include <ESP_I2S.h>
+#include <Adafruit_NeoPixel.h>
+// Показ режимів колонки: слухає кімнату, «думає» і відповідає мелодією.
+// Розпізнавання мови тут немає: його роблять в ESP-SR або Home Assistant.
+const int WS = 4, BCLK = 5, DOUT = 6, DIN = 7, RING = 18;
+const int SLEEP = 0, WAIT = 1, LISTEN = 2, THINK = 3, SPEAK = 4, ERR = 5;
+const int LOUD = 2500;             // поріг гучності, з якого починаємо слухати
+
+I2SClass i2s;
+Adafruit_NeoPixel ring(24, RING, NEO_GRB + NEO_KHZ800);
+int32_t buf[160];
+int mode = WAIT, level = 0, note = 0;
+unsigned long since = 0, heard = 0;
+float phase = 0;
+int notes[] = {523, 659, 784, 1047, 784, 659};
+
+void setMode(int m) {
+  mode = m; since = millis();
+  Serial.print("mode "); Serial.println(m);
+}
+
+void setup() {
+  Serial.begin(115200);
+  ring.begin();
+  ring.setBrightness(120);         // не на повну: живлення лише від USB
+  i2s.setPins(BCLK, WS, DOUT, DIN);
+  if (!i2s.begin(I2S_MODE_STD, 16000, I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO)) setMode(ERR);
+  Serial.println("0 sleep, 1 wait, 2 listen, 3 think, 4 speak, 5 error");
+}
+
+void teal(int i, float k) {        // бірюзовий #00dcd2, k від 0 до 1
+  k = constrain(k, 0.0, 1.0);
+  ring.setPixelColor(i, ring.Color(0, 220 * k, 210 * k));
+}
+
+void light() {
+  float t = millis() / 1000.0;
+  int head = (int)(t * 20) % 24;
+  for (int i = 0; i < 24; i++) {
+    if (mode == SLEEP) teal(i, i % 12 == 0 ? 0.05 + 0.04 * sin(t) : 0);
+    if (mode == WAIT) teal(i, 0.22 + 0.12 * sin(t * 1.6));
+    if (mode == LISTEN) teal(i, 0.25 + level / 9000.0);
+    if (mode == SPEAK) teal(i, 0.45 + 0.45 * sin(t * 9 + i * 0.5));
+    if (mode == ERR) ring.setPixelColor(i, (int)(t * 3) % 2 ? ring.Color(200, 20, 0) : 0);
+    if (mode == THINK) {           // біла голова й бірюзовий хвіст
+      int back = (head - i + 24) % 24;
+      if (back == 0) ring.setPixelColor(i, ring.Color(255, 255, 255));
+      else teal(i, back < 10 ? 0.8 - back * 0.08 : 0);
+    }
+  }
+  ring.show();
+}
+
+void listenRoom() {                // 160 відліків = 10 мс
+  int n = i2s.readBytes((char *)buf, sizeof(buf)) / 4;
+  int peak = 0;
+  for (int i = 0; i < n; i++) peak = max(peak, abs(buf[i] >> 16));
+  level = max(peak, level * 9 / 10);
+  if (peak > LOUD) heard = millis();
+}
+
+void sing() {
+  float step = TWO_PI * notes[note % 6] / 16000;
+  for (int i = 0; i < 160; i++) {
+    buf[i] = (int32_t)(sin(phase) * 9000) << 16;
+    phase += step;
+    if (phase > TWO_PI) phase -= TWO_PI;
+  }
+  i2s.write((uint8_t *)buf, sizeof(buf));
+  note = (millis() - since) / 300;
+}
+
+void loop() {
+  if (Serial.available()) {
+    int c = Serial.read() - '0';
+    if (c >= 0 && c <= 5) setMode(c);
+  }
+  unsigned long t = millis() - since;
+  if (mode == SPEAK) sing(); else listenRoom();
+  bool loud = millis() - heard < 60 && heard > 0;
+
+  if (mode == SLEEP && loud) setMode(WAIT);
+  if (mode == WAIT && t > 2500 && loud) setMode(LISTEN);
+  if (mode == WAIT && t > 30000) setMode(SLEEP);
+  if (mode == LISTEN && (t > 3500 || millis() - heard > 1200)) setMode(THINK);
+  if (mode == THINK && t > 3000) setMode(SPEAK);
+  if (mode == SPEAK && t > 3600) setMode(WAIT);
+  if (mode == ERR && t > 4000) setMode(WAIT);
+
+  static unsigned long last = 0;
+  if (millis() - last > 25) { last = millis(); light(); }
+}
+`, parts: [['e', 'esp32s3', [2, -10], 0], ['i', 'inmp441', [-20, 9], 0, { src: 'beat', a: 60 }], ['m', 'max98357', [-5, 12], 2], ['s', 'speaker', [14, 14], 1], ['n', 'neo24', [40, 4], 0]],
+      wires: AW, solder: AW.flatMap(x => [x[0], x[1]]), case: { kit: 'puck', color: '#eceae4' } },
     { name: 'ESP8266: Wi-Fi і термометр', desc: 'D1 mini підключається до імітації Wi-Fi й показує дані на OLED.', tag: 'ESP', code: `#include <ESP8266WiFi.h>
 #include <Adafruit_SSD1306.h>
 #include <DHT.h>
@@ -445,8 +541,8 @@ void loop() {
     { name: 'Перша пайка', desc: 'Паяльник, доріжка й відсос', steps: [
       { t: 'Відкрийте «Деталі» й поставте на стіл «Плату під пайку» з розділу «Монтаж».', ok: P => has(P, 'pcb') },
       { t: 'Додайте світлодіод. Він стане в отвори, але ніжки ще ні з чим не з’єднані: тут, на відміну від макетки, працює лише припій.', ok: (P, S) => S.plug('led') },
-      { t: 'Візьміть «Паяльник» і торкніться обох ніжок світлодіода. На кожній з’явиться крапля припою.', ok: (P, S) => S.soldered('led') },
-      { t: 'Тепер ведіть паяльником від ніжки по сусідніх отворах: хоча б три. Вийде доріжка, що проводить струм.', ok: P => (P.solder || []).filter(s => s[2] >= 0).length >= 3 },
+      { t: 'Візьміть «Паяльник», притисніть його до ніжки світлодіода й тримайте, доки коло стане зеленим. Тоді відпустіть. Так само другу ніжку. Перетримаєте, і п’ятачок відшарується.', ok: (P, S) => S.soldered('led') },
+      { t: 'Прогрійте ніжку ще раз і, не відпускаючи, ведіть паяльником по сусідніх отворах: хоча б три. Вийде доріжка, що проводить струм.', ok: P => (P.solder || []).filter(s => s[2] >= 0).length >= 3 },
       { t: 'Візьміть «Відсос» і торкніться будь-якої краплі: припій зникне, з’єднання розірветься.', ok: (P, S) => S.sucked() }] },
     { name: 'Навіщо резистор', desc: 'Вимірюємо струм тестером', load: 0, steps: [
       { t: 'На столі готове «Блимання». Запустіть його і подивіться, як світить світлодіод.', ok: (P, S) => S.running() },

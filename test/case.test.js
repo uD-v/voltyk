@@ -39,3 +39,14 @@ test('нарізка: час і вага близькі до справжньо�
   const pl = K.plan({ name: '', parts: [], wires: [], case: { w: 100, d: 60, h: 30, vent: 0, plate: 'base' } }), s = K.slicer(pl), it = s.total(); let r; while (!(r = it.next()).done); const v = r.value;
 assert.equal(s.n, 140); assert.ok(Math.abs(v.time / 60 / 158 - 1) < 0.15, `час ${v.time / 60}`); assert.ok(Math.abs(v.grams / 36.4 - 1) < 0.15, `вага ${v.grams}`);
 });
+
+test('готові корпуси: замкнені, без помилок, шайба за кресленням', () => {
+  for (const m of K.LIB) for (const fix of [0, 1]) { const pl = K.plan(proj(m.ex, { ...m.c, fix })); assert.deepEqual(pl.issues.filter(i => i.sev), [], m.n); for (const k in pl.prt) for (const s of pl.prt[k].s) assert.ok(closed(s), m.n + k); }
+  const pl = K.plan(proj('Голосовий асистент', { kit: 'puck' })), box = k => { const v = K.mesh(pl.prt[k].s); return [0, 1, 2].flatMap(i => [Math.min(...v.map(q => q[i])), Math.max(...v.map(q => q[i]))]).map(q => +q.toFixed(2)); };
+  assert.equal(pl.pos.size, 5); assert.deepEqual(box('base'), [-50, 50, 0, 28, -50, 50]); assert.deepEqual(box('deck').slice(2, 4), [21, 26.4]); assert.deepEqual(box('lid').slice(2, 4), [24.5, 42]); assert.deepEqual(box('win'), [-34.8, 34.8, 40.4, 42, -34.8, 34.8]);
+});
+
+test('матове кільце й своя форма', () => {
+  const pl = K.plan(proj('Веселкове кільце', { shape: 'box', dif: 1 })); assert.equal(pl.glow.length, 1); assert.ok(pl.prt.win); for (const s of [...pl.lidS, ...pl.prt.win.s]) assert.ok(closed(s));
+  const own = K.plan(proj('Паяна мелодія', { shape: 'own', pts: [[-0.5, 0.5], [0.3, -0.5], [0.5, -0.5], [0.5, 0.15]] })); assert.ok(own.w <= 220 && own.d <= 220); assert.deepEqual(own.issues.filter(i => i.sev), []);
+});
