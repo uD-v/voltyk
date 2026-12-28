@@ -6,12 +6,12 @@
   const store = { get(k, d) { try { const v = localStorage.getItem('voltyk.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('voltyk.' + k, JSON.stringify(v)); } catch { } } };
 
   /* ---------- стан ---------- */
-  const ser = P => ({ name: P.name, parts: P.parts.map(({ id, type, x, z, r, props, code }) => ({ id, type, x, z, r, props: { ...props }, ...(code !== undefined ? { code } : {}) })), wires: P.wires.map(w => ({ id: w.id, a: [...w.a], b: [...w.b], c: w.c })), solder: (P.solder || []).map(s => [...s]) });
+  const ser = P => ({ name: P.name, parts: P.parts.map(({ id, type, x, z, r, props, code }) => ({ id, type, x, z, r, props: { ...props }, ...(code !== undefined ? { code } : {}) })), wires: P.wires.map(w => ({ id: w.id, a: [...w.a], b: [...w.b], c: w.c })), solder: (P.solder || []).map(s => [...s]), ...(P.case ? { case: P.case } : {}) });
   function sane(o) { // перевіряємо чужий або збережений текст
     if (!o || !Array.isArray(o.parts) || !Array.isArray(o.wires)) return null; const ids = new Set(), num = v => Number.isFinite(+v) ? Math.max(-90, Math.min(110, Math.round(+v))) : 0;
     const parts = o.parts.filter(p => p && DEFS[p.type] && !ids.has(String(p.id)) && ids.add(String(p.id))).slice(0, 200).map(p => { if (p.type === 'cap' && p.props && p.props.c <= 0.1) p = { ...p, type: 'ccap' }; /* колись кераміка була різновидом електроліту */ const d = DEFS[p.type], props = { ...(d.def || {}) }; for (const q of d.props || []) { const v = p.props && p.props[q.k]; if (v === undefined) continue; if (q.type === 'select') { if (String(v) in q.opts) props[q.k] = v; } else if (Number.isFinite(+v)) props[q.k] = Math.max(q.min, Math.min(q.max, +v)); } return { id: String(p.id), type: p.type, x: num(p.x), z: num(p.z), r: num(p.r) & 3, props, ...(d.mcu ? { code: String(p.code ?? DEFAULT) } : {}) }; });
     const by = new Map(parts.map(p => [p.id, p])), okE = e => Array.isArray(e) && by.has(String(e[0])) && DEFS[by.get(String(e[0])).type].pins[e[1]];
-    return { name: String(o.name || 'Без назви').slice(0, 80), parts, wires: o.wires.filter(w => w && okE(w.a) && okE(w.b)).slice(0, 400).map((w, i) => ({ id: 'w' + i, a: [String(w.a[0]), +w.a[1]], b: [String(w.b[0]), +w.b[1]], c: /^#[0-9a-f]{6}$/i.test(w.c) ? w.c : '#2f6fd6' })), solder: (Array.isArray(o.solder) ? o.solder : []).filter(s => Array.isArray(s) && by.has(String(s[0])) && (d => d.solder ? s[1] >= 0 && s[1] < 432 && s[2] >= -1 && s[2] < 432 : !d.board && d.pins[s[1]] && s[2] === -1)(DEFS[by.get(String(s[0])).type])).slice(0, 2000).map(s => [String(s[0]), s[1] | 0, s[2] | 0]) };
+    return { name: String(o.name || 'Без назви').slice(0, 80), parts, wires: o.wires.filter(w => w && okE(w.a) && okE(w.b)).slice(0, 400).map((w, i) => ({ id: 'w' + i, a: [String(w.a[0]), +w.a[1]], b: [String(w.b[0]), +w.b[1]], c: /^#[0-9a-f]{6}$/i.test(w.c) ? w.c : '#2f6fd6' })), solder: (Array.isArray(o.solder) ? o.solder : []).filter(s => Array.isArray(s) && by.has(String(s[0])) && (d => d.solder ? s[1] >= 0 && s[1] < 432 && s[2] >= -1 && s[2] < 432 : !d.board && d.pins[s[1]] && s[2] === -1)(DEFS[by.get(String(s[0])).type])).slice(0, 2000).map(s => [String(s[0]), s[1] | 0, s[2] | 0]), ...(o.case ? { case: Case.clean(o.case) } : {}) };
   }
   let P, sim, undo = [], redo = [], saved = '', tool = 'hand', sel = null, wireA = null, night = 0, sound = true, dirty = true, lesson = null, uid = 1, brdId = null;
   const newId = () => { let i; do i = 'n' + uid++; while (P.parts.some(p => p.id === i) || P.wires.some(w => w.id === i)); return i; };
@@ -45,17 +45,18 @@
     }
     src.sort((a, b) => b[5] - a[5]); lit.forEach((l, i) => { const q = src[i]; if (!q) { l.intensity = 0; return; } const v = V3.get(q[0].id); l.position.set(q[1], q[2], q[3]); if (v) { v.g.updateWorldMatrix(true, false); v.g.localToWorld(l.position); } const t = Math.max(...q[4]) || 1; l.color.setRGB(...q[4].map(x => x / t)); l.intensity = q[5] * (night === 2 ? 2.4 : 1.2); });
   }
-  const view = { x: 4, z: -2, d: 118, a: 0, e: 0.98 }; let goal = null;
-  function camUpd() { const w = Math.min(1.25, Math.max(0.35, cam.aspect)), k = view.d; cam.position.set(view.x + Math.sin(view.a) * Math.cos(view.e) * k, Math.sin(view.e) * k, view.z + Math.cos(view.a) * Math.cos(view.e) * k); cam.lookAt(view.x, 0, view.z); cam.updateMatrixWorld(); dirty = true; }
-  function resize() { const w = innerWidth, h = innerHeight; rn.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); rn.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); camUpd(); }
-  addEventListener('resize', resize);
+  const view = { x: 4, y: 0, z: -2, d: 118, a: 0, e: 0.98 }; let goal = null, lim = null, dMax = 300, off = [0, 0], ws = null;
+  function camUpd() { const w = Math.min(1.25, Math.max(0.35, cam.aspect)), k = view.d; cam.position.set(view.x + Math.sin(view.a) * Math.cos(view.e) * k, view.y + Math.sin(view.e) * k, view.z + Math.cos(view.a) * Math.cos(view.e) * k); cam.lookAt(view.x, view.y, view.z); cam.updateMatrixWorld(); dirty = true; }
+  function resize() { const w = innerWidth, h = innerHeight; rn.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); rn.setSize(w, h, false); cam.aspect = w / h; if (off[0] || off[1]) cam.setViewOffset(w, h, off[0], off[1], w, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); camUpd(); }
+  addEventListener('resize', () => { resize(); if (ws && ws.on) ws.aim(); });
   function fly(v) { if (matchMedia('(prefers-reduced-motion:reduce)').matches) { Object.assign(view, v); camUpd(); } else goal = v; }
   function fit(e = 0.66, back = -40) {
+    if (ws && ws.on) { ws.aim(); if (e > 1.5 && goal) goal.e = 1.555; return; }
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of P.parts) { const b = foot(p); x0 = Math.min(x0, b[0]); x1 = Math.max(x1, b[1]); z0 = Math.min(z0, b[2]); z1 = Math.max(z1, b[3]); } if (x0 > x1) { x0 = -25; x1 = 35; z0 = -20; z1 = 20; }
     if (e < 1) z0 = Math.min(z0, back); // у кадрі лишаються ноутбук і USB-кабель
     if (back < -50 && innerWidth > 720) x1 = Math.max(x1, 66); // перший погляд: видно й паяльну станцію
     const small = innerWidth <= 720, t = Math.tan(cam.fov * Math.PI / 360), L = small ? 0 : 100, k = small ? 1 : innerWidth / (innerWidth - L), w = (x1 - x0 + 8) * k, h = (z1 - z0) * Math.max(0.75, Math.sin(e)) + (small ? 26 : 16);
-    fly({ x: (x0 + x1) / 2 - (small ? 0 : w * 0.03), z: (z0 + z1) / 2 - 1.5, d: Math.max(52, Math.min(280, Math.max(w / 2 / t / cam.aspect, h / 2 / t) * 1.06 + 6)), a: 0, e });
+    fly({ x: (x0 + x1) / 2 - (small ? 0 : w * 0.03), z: (z0 + z1) / 2 - 1.5, y: 0, d: Math.max(52, Math.min(280, Math.max(w / 2 / t / cam.aspect, h / 2 / t) * 1.06 + 6)), a: 0, e });
   }
 
   /* ---------- моделі на столі ---------- */
@@ -69,17 +70,17 @@
   }
   // виводи з дробовими координатами (клеми) в отвори не стають, до них ідуть лише дроти
   const air = q => q.x % 1 !== 0;
-  function pinW(p, i) { const [x, z] = pinPos(p, i), d = DEFS[p.type]; return new T.Vector3(x, d.plug ? elev(p) + (d.pins[i].y || 0.1) : d.pinY, z); }
-  const place = p => { const v = V3.get(p.id); if (v) { v.g.position.set(p.x, elev(p), p.z); v.g.rotation.y = -p.r * Math.PI / 2; } };
+  function pinW(p, i) { if (ws && ws.on) return ws.pin(p, i); const [x, z] = pinPos(p, i), d = DEFS[p.type]; return new T.Vector3(x, d.plug ? elev(p) + (d.pins[i].y || 0.1) : d.pinY, z); }
+  const place = p => { const v = V3.get(p.id); if (v) { if (ws && ws.on) return ws.place(p, v.g); v.g.visible = true; v.g.position.set(p.x, elev(p), p.z); v.g.rotation.set(0, -p.r * Math.PI / 2, 0); } };
   function dispose(g) { g.traverse(o => { if (o.isMesh && o.userData.own) o.geometry.dispose(); }); }
   function wireMesh(w) {
     const a = pinW(part(w.a[0]), w.a[1]), b = pinW(part(w.b[0]), w.b[1]), g = new T.Group(), L = a.distanceTo(b), up = new T.Vector3(0, 1, 0), h = Math.min(13, 2.6 + L * 0.17), k = [...w.id].reduce((s, c) => s + c.charCodeAt(0), 0) % 7 * 0.35;
-    const p = [a, a.clone().addScaledVector(up, 2.6), a.clone().lerp(b, 0.2).setY(Math.max(a.y, b.y) + h * 0.85 + k), a.clone().lerp(b, 0.8).setY(Math.max(a.y, b.y) + h * 0.85 + k), b.clone().addScaledVector(up, 2.6), b];
+    const p = [a, a.clone().addScaledVector(up, 2.6), a.clone().lerp(b, 0.2).setY(Math.max(a.y, b.y) + h * 0.85 + k), a.clone().lerp(b, 0.8).setY(Math.max(a.y, b.y) + h * 0.85 + k), b.clone().addScaledVector(up, 2.6), b]; if (ws && ws.on) p.splice(0, p.length, ...ws.path(w));
     const m = MD.M(w.c, 0.45), t = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(p, false, 'centripetal'), Math.max(18, Math.min(60, Math.round(L * 1.3))), 0.3, 8), m); t.castShadow = true; t.receiveShadow = true; t.userData.own = true; g.add(t);
     for (const [e, id] of [[a, w.a[0]], [b, w.b[0]]]) { if (DEFS[part(id).type].pads || JT.has(id + '.' + (e === a ? w.a : w.b)[1])) { if (!DEFS[part(id).type].pads) continue; const o = new T.Mesh(dropG, TIN); o.position.copy(e); o.position.y -= 0.1; o.scale.set(1.3, 1.7, 1.3); g.add(o); continue; } const c = MD.box(g, 0.82, 2.4, 0.82, MD.M('#1b1c1f', 0.55), e.x, e.y + 0.25, e.z); c.castShadow = true; } g.traverse(o => o.userData.wid = w.id); return g;
   }
   function sync(full) {
-    HM = holeMap(P.parts); const ids = new Set(P.parts.map(p => p.id));
+    HM = holeMap(P.parts); if (ws && ws.on) ws.rebuild(); const ids = new Set(P.parts.map(p => p.id));
     for (const [id, v] of V3) if (!ids.has(id)) { parts3.remove(v.g); V3.delete(id); }
     for (const p of P.parts) { let v = V3.get(p.id); const k = keyOf(p); if (!v || v.k !== k || v.p !== p) { if (v) parts3.remove(v.g); v = MD.build(p); v.k = k; v.p = p; v.g.traverse(o => o.userData.pid = p.id); parts3.add(v.g); V3.set(p.id, v); } place(p); }
     wires(full); cables(); blobs(); marks(); dirty = true;
@@ -87,7 +88,7 @@
   // припій: крапля на п'ятачку й перемички між сусідніми
   const TIN = new T.MeshStandardMaterial({ color: '#dfe3ea', roughness: 0.18, metalness: 0.95 }), dropG = new T.SphereGeometry(0.46, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), barG = new T.CylinderGeometry(0.3, 0.3, 1, 12).rotateZ(Math.PI / 2);
   function blobs() {
-    sol3.clear(); const at = (id, i) => { const p = part(id); if (!DEFS[p.type].solder) return pinW(p, i); const [x, z] = pinPos(p, i); return new T.Vector3(x, 3.33, z); };
+    sol3.clear(); const at = (id, i) => { const p = part(id); if (!DEFS[p.type].solder) return pinW(p, i); if (ws && ws.on) return ws.world(p, DEFS[p.type].pins[i].x, 3.33, DEFS[p.type].pins[i].z); const [x, z] = pinPos(p, i); return new T.Vector3(x, 3.33, z); };
     for (const k of joints(P)) { const c = k.lastIndexOf('.'), o = new T.Mesh(dropG, TIN); o.position.copy(at(k.slice(0, c), +k.slice(c + 1))); o.scale.y = 1.25; o.castShadow = true; sol3.add(o); }
     for (const [id, i, j] of P.solder || []) if (j >= 0) { const a = at(id, i), b = at(id, j), o = new T.Mesh(barG, TIN); o.position.copy(a).lerp(b, 0.5); o.scale.set(a.distanceTo(b), 0.8, 1); o.rotation.y = Math.atan2(a.z - b.z, b.x - a.x); sol3.add(o); } dirty = true;
   }
@@ -113,7 +114,7 @@
     const [id, i] = n; if (!joints(P).has(id + '.' + i)) return; const rest = new Set(); P.solder = P.solder.filter(s => { if (s[0] !== id || (s[1] !== i && s[2] !== i)) return true; if (s[2] >= 0) rest.add(s[1] === i ? s[2] : s[1]); return false; });
     const js = joints(P); rest.forEach(k => { if (!js.has(id + '.' + k)) P.solder.push([id, k, -1]); }); sucked = true; wireA = tmpWire = null; if (!pcbP(id)) { const c = P.wires.length; P.wires = P.wires.filter(w => w.a + '' !== n + '' && w.b + '' !== n + ''); if (P.wires.length < c) toast('Дріт відпаяно'); } blobs(); hiss(0.09, 900, 0.16); const r = R.tools.pump.userData.rod; r.position.y = 13; setTimeout(() => { r.position.y = 17.4; dirty = true; }, 170);
   }
-  function cables() { usb3.children.slice().forEach(g => { usb3.remove(g); dispose(g); }); P.parts.filter(p => DEFS[p.type].mcu).forEach((p, i) => usb3.add(MD.cable(p, i, elev(p)))); dirty = true; }
+  function cables() { usb3.children.slice().forEach(g => { usb3.remove(g); dispose(g); }); P.parts.filter(p => DEFS[p.type].mcu).forEach((p, i) => usb3.add(ws && ws.on ? ws.cable(p) : MD.cable(p, i, elev(p)))); dirty = true; }
   let JT = new Set(); function wires(filter) { JT = joints(P); const ok = new Set(P.wires.map(w => w.id)); for (const [id, g] of W3) if (!ok.has(id)) { wires3.remove(g); dispose(g); W3.delete(id); } for (const w of P.wires) { if (typeof filter === 'function' && !filter(w)) continue; const o = W3.get(w.id); if (o) { wires3.remove(o); dispose(o); } const g = wireMesh(w); W3.set(w.id, g); wires3.add(g); } }
 
   /* позначки поверх: вибір, кінці дроту, щупи */
@@ -126,7 +127,7 @@
     const e = v.clone().addScaledVector(d, 12), S = R.met.localToWorld(new T.Vector3(sock, 7, 14.5)); const t = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([e, e.clone().addScaledVector(d, 4), e.clone().lerp(S, 0.55).setY(0.6), S.clone().add(new T.Vector3(0, 0, 8)).setY(1), S.clone().add(new T.Vector3(0, 0, 3.5)), S]), 60, 0.36, 8), MD.M(c, 0.45)); t.castShadow = true; g.add(t); return g;
   }
   function marks() {
-    over.clear(); if (sel && part(sel)) { const b = foot(part(sel)), y = DEFS[part(sel).type].plug ? elev(part(sel)) + 0.2 : 0.2, pt = [[b[0] - 0.6, b[2] - 0.6], [b[1] + 0.6, b[2] - 0.6], [b[1] + 0.6, b[3] + 0.6], [b[0] - 0.6, b[3] + 0.6]].map(([x, z]) => new T.Vector3(x, y, z)); for (const k of [0, 0.12, 0.24]) { const l = new T.LineLoop(new T.BufferGeometry().setFromPoints(pt.map(v => v.clone().setY(y + k))), MK.sel); l.renderOrder = 9; over.add(l); } }
+    over.clear(); if (ws && ws.on) ws.marks(over); else if (sel && part(sel)) { const b = foot(part(sel)), y = DEFS[part(sel).type].plug ? elev(part(sel)) + 0.2 : 0.2, pt = [[b[0] - 0.6, b[2] - 0.6], [b[1] + 0.6, b[2] - 0.6], [b[1] + 0.6, b[3] + 0.6], [b[0] - 0.6, b[3] + 0.6]].map(([x, z]) => new T.Vector3(x, y, z)); for (const k of [0, 0.12, 0.24]) { const l = new T.LineLoop(new T.BufferGeometry().setFromPoints(pt.map(v => v.clone().setY(y + k))), MK.sel); l.renderOrder = 9; over.add(l); } }
     if (sel && P.wires.some(w => w.id === sel)) { const w = P.wires.find(x => x.id === sel); [w.a, w.b].forEach(e => over.add(ring(pinW(part(e[0]), e[1]), MK.hover))); }
     if (drag && drag.on && DEFS[drag.p.type].plug) { const n = netlist(P); DEFS[drag.p.type].pins.forEach((q, i) => { if (air(q)) return; const [x, z] = pinPos(drag.p, i), h = HM.has(x + ',' + z); over.add(ring(new T.Vector3(x, 3.4, z), h ? MK.good : MK.bad)); }); }
     if (wireA) over.add(ring(pinW(part(wireA[0]), wireA[1]), MK.good)); if (hover && part(hover[0])) over.add(ring(pinW(part(hover[0]), hover[1]), MK.hover));
@@ -135,7 +136,7 @@
 
   /* ---------- зміни ---------- */
   const snap = () => JSON.stringify(ser(P));
-  function setProject(o, opt = {}) { stop(true); P = o; sel = wireA = hover = tmpWire = null; const mt = sim && sim.meter; sim = new Sim(P); sim.onSerial = serial; sim.onAudio = stream; sim.onWarn = (id, m) => toast(m, true, id); if (mt && opt.keep) { sim.meter = mt; mt.pts = mt.pts.filter(q => part(q[0])); sim.build(); } saved = snap(); store.set('last', ser(P)); footerSync(); sync(); if (opt.fit !== false) fit(); }
+  function setProject(o, opt = {}) { stop(true); P = o; sel = wireA = hover = tmpWire = null; const mt = sim && sim.meter; sim = new Sim(P); sim.onSerial = serial; sim.onAudio = stream; sim.onWarn = (id, m) => toast(m, true, id); if (mt && opt.keep) { sim.meter = mt; mt.pts = mt.pts.filter(q => part(q[0])); sim.build(); } saved = snap(); store.set('last', ser(P)); footerSync(); sync(); if (ws && ws.on) ws.refresh(!opt.keep); else if (opt.fit !== false) fit(); }
   function commit() { const s = snap(); if (s === saved) return; undo.push(saved); if (undo.length > 80) undo.shift(); redo.length = 0; saved = s; store.set('last', ser(P)); hist(); lessonTick(); }
   function hist() { $('#undo').disabled = !undo.length; $('#redo').disabled = !redo.length; }
   function travel(a, b) { if (!a.length) return; b.push(saved); setProject(JSON.parse(a.pop()), { fit: false, keep: true }); hist(); props(); }
@@ -167,11 +168,11 @@
   const ray = new T.Raycaster(), nd = new T.Vector2(), pl = new T.Plane(new T.Vector3(0, 1, 0), 0), hitV = new T.Vector3();
   const setRay = e => { nd.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(nd, cam); };
   const onPlane = (e, y) => { setRay(e); pl.constant = -y; return ray.ray.intersectPlane(pl, hitV) ? hitV.clone() : null; };
-  function pick(e) { setRay(e); const h = ray.intersectObjects([parts3, wires3, usb3], true).find(o => o.object.visible); return h && (h.object.userData.wid ? { w: h.object.userData.wid, d: h.distance } : { p: h.object.userData.pid, d: h.distance }); }
+  function pick(e) { setRay(e); const h = ray.intersectObjects(ws && ws.on ? [parts3, wires3, usb3, ws.boxG] : [parts3, wires3, usb3], true).find(o => o.object.visible && o.object.type === 'Mesh'); return h && (h.object.userData.wid || h.object.userData.pid) && (h.object.userData.wid ? { w: h.object.userData.wid, d: h.distance } : { p: h.object.userData.pid, d: h.distance }); }
   function pickRoom(e) { setRay(e); const h = ray.intersectObjects(sc.children, true).find(o => o.object.isMesh); return h && h.object.userData.hot; }
   const pv = new T.Vector3();
   function pickPin(e, max = e.pointerType === 'touch' ? 26 : 15, only) {
-    let best = null, bd = max; for (const p of P.parts) { const d = DEFS[p.type]; if (only && d.board && !d.solder) continue; const inn = d.plug && plugged(p, HM) && !(only && d.pins.every((_, i) => { const h = HM.get(pinPos(p, i).join()); return !h || !DEFS[h.p.type].solder; })); if (inn && !d.pins.some(air)) continue; for (let i = 0; i < d.pins.length; i++) { if (inn && !air(d.pins[i])) continue; const y = d.plug ? elev(p) + (d.pins[i].y || 0.1) : d.pinY, [x, z] = pinPos(p, i); pv.set(x, y, z).project(cam); const q = Math.hypot((pv.x + 1) / 2 * innerWidth - e.clientX, (1 - pv.y) / 2 * innerHeight - e.clientY); if (q < bd - (d.board ? 0 : -1.5)) { bd = q; best = [p.id, i]; } } } return best;
+    let best = null, bd = max; for (const p of P.parts) { const d = DEFS[p.type]; if (only && d.board && !d.solder) continue; const inn = d.plug && plugged(p, HM) && !(only && d.pins.every((_, i) => { const h = HM.get(pinPos(p, i).join()); return !h || !DEFS[h.p.type].solder; })); if (inn && !d.pins.some(air)) continue; for (let i = 0; i < d.pins.length; i++) { if (inn && !air(d.pins[i])) continue; pv.copy(pinW(p, i)).project(cam); const q = Math.hypot((pv.x + 1) / 2 * innerWidth - e.clientX, (1 - pv.y) / 2 * innerHeight - e.clientY); if (q < bd - (d.board ? 0 : -1.5)) { bd = q; best = [p.id, i]; } } } return best;
   }
   function pinText([id, i]) { const p = part(id), d = DEFS[p.type], q = d.pins[i]; if (d.board) { const m = /^([TB])([+-])/.exec(q.n), on = P.parts.find(o => plugged(o, HM) && DEFS[o.type].pins.some((_, k) => pinPos(o, k).join() === pinPos(p, i).join())); let s = m ? `шина ${m[2] === '+' ? '+' : '−'} ${m[1] === 'T' ? 'вгорі' : 'внизу'}` : `отвір ${q.n}`; if (on) { const k = DEFS[on.type].pins.findIndex((_, k) => pinPos(on, k).join() === pinPos(p, i).join()); s = `${DEFS[on.type].name}: ${DEFS[on.type].pins[k].n} (${q.n})`; } if (d.solder && !joints(P).has(id + '.' + i)) s += ', не припаяно'; return s; } return `${d.name}: ${q.n.replace(/^(GND|3V3)\d/, '$1')}`; }
   const tip = $('#tip'); function showTip(e, s) { tip.hidden = !s; if (s) { tip.textContent = s; tip.style.left = Math.max(90, Math.min(innerWidth - 90, e.clientX)) + 'px'; tip.style.top = e.clientY + 'px'; } }
@@ -185,14 +186,15 @@
     if (e.button !== 0) return;
     if (tool === 'iron' || tool === 'pump') { const n = pickPin(e, undefined, true); if (n) { orb.sol = orb.from = n; if (tool === 'iron') ironTap(n); else suck(n); } return; }
     if (tool === 'wire' || tool === 'meter') { const n = pickPin(e); if (n) { orb.pin = n; if (tool === 'wire' && !wireA) { wireA = n; orb.started = true; marks(); } } return; }
-    const h = pick(e); if (!h) return; orb.hit = h; const p = h.p && part(h.p); if (!p) return; const d = DEFS[p.type];
+    const h = pick(e); if (ws && ws.on && !sim.running && ws.grab(e, h)) return; if (!h) return; orb.hit = h; const p = h.p && part(h.p); if (!p) return; const d = DEFS[p.type];
     if (sim.running && d.press) { press = p; p.s.down = true; orb = null; return; }
     if (sim.running && d.turn) { turn = { p, y: e.clientY, x: e.clientX, v: p.props[d.turn] }; }
-    beginDrag(p, e, false);
+    if (!(ws && ws.on)) beginDrag(p, e, false);
   });
   cv.addEventListener('pointermove', e => {
     if (ptr.has(e.pointerId)) ptr.set(e.pointerId, e);
     if (orb && orb.two && ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x = (a.clientX + b.clientX) / 2, y = (a.clientY + b.clientY) / 2; view.d = clampD(view.d * orb.d / d); pan(x - orb.x, y - orb.y); orb.d = d; orb.x = x; orb.y = y; return; }
+    if (ws && ws.dragging) { ws.drag(e); return; }
     if (turn) { const D = DEFS[turn.p.type].turn; if (Math.hypot(e.clientX - turn.x, e.clientY - turn.y) > 4) { turn.p.props[D] = Math.max(0, Math.min(100, Math.round(turn.v + (turn.y - e.clientY + e.clientX - turn.x) * 0.5))); turn.on = true; if (sel === turn.p.id) props(); showTip(e, turn.p.props[D] + ' %'); } return; }
     if (drag) { if (!drag.on && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > (e.pointerType === 'touch' ? 10 : 5)) { drag.on = true; sel = drag.p.id; } if (drag.on && drag.p && fixed(drag.p)) { drag = null; orb = null; toast('Деталь припаяна. Спершу зніміть припій відсосом'); marks(); props(); return; } if (drag.on) moveDrag(e); return; }
     if (tool === 'iron' || tool === 'pump') {
@@ -204,11 +206,12 @@
     if (orb && !orb.two && ptr.size) { if (!orb.moved && Math.hypot(e.clientX - orb.sx, e.clientY - orb.sy) < 6) return; if (orb.pin && orb.started) return; orb.moved = true; const dx = e.clientX - orb.x, dy = e.clientY - orb.y; orb.x = e.clientX; orb.y = e.clientY; if (orb.pan) pan(dx, dy); else { view.a -= dx * 0.005; view.e = Math.max(0.16, Math.min(1.555, view.e + dy * 0.005)); camUpd(); } }
   });
   function preview(s, h) { const a = pinW(part(s[0]), s[1]); return new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([a, a.clone().setY(a.y + 3), a.clone().lerp(h, 0.5).setY(a.y + 4 + a.distanceTo(h) * 0.15), h.clone().setY(h.y + 3), h]), 24, 0.3, 8), MK.hover); }
-  const clampD = d => Math.max(26, Math.min(300, d));
-  function pan(dx, dy) { const k = view.d * 0.00085, c = Math.cos(view.a), s = Math.sin(view.a); view.x = Math.max(-70, Math.min(95, view.x - (dx * c + dy * s) * k)); view.z = Math.max(-55, Math.min(45, view.z - (-dx * s + dy * c) * k)); camUpd(); }
+  const clampD = d => Math.max(26, Math.min(dMax, d));
+  function pan(dx, dy) { const k = view.d * 0.00085, c = Math.cos(view.a), s = Math.sin(view.a); const q = lim || [-70, 95, -55, 45]; view.x = Math.max(q[0], Math.min(q[1], view.x - (dx * c + dy * s) * k)); view.z = Math.max(q[2], Math.min(q[3], view.z - (-dx * s + dy * c) * k)); camUpd(); }
   function addWire(a, b) { if (a[0] === b[0] && a[1] === b[1]) return; const w = { id: newId(), a, b, c: wireColor(a, b) }; P.wires.push(w); changed(x => x === w); }
   function up(e) {
     ptr.delete(e.pointerId); showTip(e, null);
+    if (ws && ws.dragging) { orb = null; ws.drop(); return; }
     if (press) { press.s.down = false; press = null; return; }
     if (orb && orb.two) { if (!ptr.size) orb = null; return; }
     const o = orb; orb = null; const tn = turn; turn = null; const dr = drag; drag = null;
@@ -225,22 +228,22 @@
     sel = h.p || h.w; props(); marks();
   }
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', e => e.preventDefault()); cv.addEventListener('pointerleave', () => { tip.hidden = true; });
-  cv.addEventListener('wheel', e => { e.preventDefault(); goal = null; const k = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022), h = onPlane(e, 0), n = clampD(view.d * k); if (h && Math.abs(h.x) < 150 && Math.abs(h.z) < 120) { const f = 1 - n / view.d; view.x += (h.x - view.x) * f; view.z += (h.z - view.z) * f; } view.d = n; camUpd(); }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); goal = null; const k = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022), h = lim ? null : onPlane(e, 0), n = clampD(view.d * k); if (h && Math.abs(h.x) < 150 && Math.abs(h.z) < 120) { const f = 1 - n / view.d; view.x += (h.x - view.x) * f; view.z += (h.z - view.z) * f; } view.d = n; camUpd(); }, { passive: false });
   // рамку фокуса на сцені показуємо лише тим, хто ходить клавіатурою
   addEventListener('keydown', e => { if (e.key === 'Tab') document.body.classList.add('kb'); }, true); addEventListener('pointerdown', () => document.body.classList.remove('kb'), true);
   addEventListener('keydown', e => {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return; const k = e.code, c = e.ctrlKey || e.metaKey;
     if (c && k === 'KeyZ') { e.preventDefault(); e.shiftKey ? travel(redo, undo) : travel(undo, redo); } else if (c && k === 'KeyY') { e.preventDefault(); travel(redo, undo); } else if (c || e.altKey) return;
-    else if (k === 'Delete' || k === 'Backspace') { if (sel) del(sel); } else if (k === 'KeyR') { const p = (drag && drag.p) || part(sel); if (p) { if (drag) { p.r = (p.r + 1) & 3; HM = holeMap(P.parts); P.parts.forEach(place); wires(); cables(); marks(); } else rotate(p); } }
+    else if (k === 'Delete' || k === 'Backspace') { if (sel) del(sel); } else if (ws && ws.on && k === 'KeyR') return; else if (k === 'KeyR') { const p = (drag && drag.p) || part(sel); if (p) { if (drag) { p.r = (p.r + 1) & 3; HM = holeMap(P.parts); P.parts.forEach(place); wires(); cables(); marks(); } else rotate(p); } }
     else if (k === 'KeyV') setTool('hand'); else if (k === 'KeyW') setTool('wire'); else if (k === 'KeyM') setTool('meter'); else if (k === 'KeyS') setTool('iron'); else if (k === 'KeyD') setTool('pump'); else if (k === 'KeyC') openP('code'); else if (k === 'Escape') { if (wireA) { wireA = tmpWire = null; marks(); hud(); } else { sel = null; props(); marks(); setTool('hand'); } } else if (k === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
   });
 
   /* ---------- інструменти й панелі ---------- */
-  function setTool(t) { tool = t; wireA = hover = tmpWire = null; if (t === 'meter') { if (!sim.meter) { sim.meter = { mode: 'V', pts: [], val: null }; sim.build(); } } else if (sim.meter) { sim.meter = null; sim.build(); } R.tools.hold(null); cv.style.cursor = t === 'hand' ? '' : 'crosshair'; if (t !== 'hand') { sel = null; props(); } btns(); hud(); marks(); }
-  const panels = { parts: '#p-parts', code: '#p-code', less: '#p-less', chk: '#p-chk' }; let openName = null;
-  function openP(n, keep) { const same = openName === n && !keep; for (const k in panels) $(panels[k]).hidden = same || k !== n; openName = same ? null : n; if (openName === 'parts') partList(); if (openName === 'code') codeOpen(); if (openName === 'chk') checkOpen(); if (openName === 'less') lessons(); btns(); props(); lessonTick(); }
-  function btns() { document.querySelectorAll('#tools button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.t === tool); b.setAttribute('aria-expanded', b.dataset.t === openName); }); $('#b-les').setAttribute('aria-pressed', openName === 'less'); $('#b-chk').setAttribute('aria-pressed', openName === 'chk'); }
-  document.querySelectorAll('#tools button').forEach(b => b.onclick = () => /parts|code/.test(b.dataset.t) ? openP(b.dataset.t) : setTool(b.dataset.t)); document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => openP(openName));
+  function setTool(t) { if (ws && ws.on && /wire|iron|pump/.test(t)) ws.close(); tool = t; wireA = hover = tmpWire = null; if (t === 'meter') { if (!sim.meter) { sim.meter = { mode: 'V', pts: [], val: null }; sim.build(); } } else if (sim.meter) { sim.meter = null; sim.build(); } R.tools.hold(null); cv.style.cursor = t === 'hand' ? '' : 'crosshair'; if (t !== 'hand') { sel = null; props(); } btns(); hud(); marks(); }
+  const panels = { parts: '#p-parts', code: '#p-code', less: '#p-less', chk: '#p-chk' }; let openName = null; const caseB = $('[data-t=case]');
+  function openP(n, keep) { if (ws && ws.on && /parts|less/.test(n)) ws.close(); const same = openName === n && !keep; for (const k in panels) $(panels[k]).hidden = same || k !== n; openName = same ? null : n; if (openName === 'parts') partList(); if (openName === 'code') codeOpen(); if (openName === 'chk') checkOpen(); if (openName === 'less') lessons(); btns(); props(); lessonTick(); }
+  function btns() { document.querySelectorAll('#tools button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.t === tool); b.setAttribute('aria-expanded', b.dataset.t === openName || b.dataset.t === 'case' && !!ws && ws.on); }); $('#b-les').setAttribute('aria-pressed', openName === 'less'); $('#b-chk').setAttribute('aria-pressed', openName === 'chk'); }
+  document.querySelectorAll('#tools button').forEach(b => b.onclick = () => b.dataset.t === 'case' ? ws.on ? ws.close() : ws.open() : /parts|code/.test(b.dataset.t) ? openP(b.dataset.t) : setTool(b.dataset.t)); document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => openP(openName));
   $('#b-les').onclick = () => openP('less'); $('#b-chk').onclick = () => openP('chk'); $('#undo').onclick = () => travel(undo, redo); $('#redo').onclick = () => travel(redo, undo); $('#fit').onclick = () => fit(); $('#topv').onclick = () => fit(1.555); $('#night').onclick = () => setLight((night + 1) % 3, true); $('#snd').onclick = e => { sound = !sound; $('#snd').setAttribute('aria-pressed', sound); $('#sndw').setAttribute('d', sound ? 'M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12' : 'M17 9.5l5 5M22 9.5l-5 5'); };
 
   // список деталей із мініатюрами
@@ -256,7 +259,7 @@
   $('#plist').addEventListener('click', e => { const b = e.target.closest('.pt'); if (!b) return; if (tool !== 'hand') setTool('hand'); addPart(b.dataset.k); changed(); props(); if (innerWidth <= 720) openP('parts'); });
 
   function props() {
-    const el = $('#prop'), p = part(sel), w = !p && P.wires.find(x => x.id === sel), blocked = openName && openName !== 'parts' || (openName && innerWidth <= 720); el.hidden = !(p || w) || !!blocked; if (el.hidden) return;
+    const el = $('#prop'), p = part(sel), w = !p && P.wires.find(x => x.id === sel), blocked = openName && openName !== 'parts' || (openName && innerWidth <= 720); el.hidden = !(p || w) || !!blocked || !!ws && ws.on && !(ws.step === 4 && innerWidth > 720); if (el.hidden) return;
     const X = '<button class="ic x" id="px" aria-label="Закрити"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
     if (w) { el.innerHTML = `${X}<h2>Дріт</h2><p class="note">${esc(pinText(w.a))} → ${esc(pinText(w.b))}</p><div id="cols">${COL.map(c => `<button style="background:${c}" data-c="${c}" aria-label="Колір" aria-pressed="${c === w.c}"></button>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn" id="pd">Прибрати дріт</button></div>`; el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { w.c = b.dataset.c; changed(x => x === w); props(); }); }
     else {
@@ -404,12 +407,16 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (goal) { let m = 0; for (const k in goal) { const d = goal[k] - view[k]; view[k] += d * Math.min(1, dt * 7); m = Math.max(m, Math.abs(d) / (k === 'a' || k === 'e' ? 0.01 : 1)); } if (m < 0.1) { Object.assign(view, goal); goal = null; } camUpd(); }
-    if (smoke.length) smokeStep(dt); micTick();
+    if (smoke.length) smokeStep(dt); micTick(); ws.tick(dt);
     if (sim.running) { lag = Math.min(60, lag + dt * 1000); const t0 = performance.now(); while (lag >= 1) { sim.tick(); lag--; if (performance.now() - t0 > 14) { lag = 0; break; } } dirty = true; beep(); }
     if (now - lt > 120) { lt = now; if (sim.meter) meterText(); else if (mtLast !== 'off') meterText(); if (sim.running) { live(); if (lesson) lessonTick(); } if (logD) { logD = false; const at = out.scrollHeight - out.scrollTop - out.clientHeight < 40; out.textContent = log; if (at) out.scrollTop = out.scrollHeight; } }
     if (dirty) { dirty = false; for (const p of P.parts) V3.get(p.id).upd(sim.running && !!p.s); laptop(now); shine(); rn.render(sc, cam); }
   }
-  window.bench = { frame, get sim() { return sim; }, get P() { return P; }, load: i => { load(make(EX[i])); start(); }, view, setTool, openP, fit, light: v => { night = +v; light(); }, pinW, part, cam };
+  // майстерня корпусів: у цьому режимі ті самі деталі й дроти стоять у коробці, а схема працює далі
+  ws = Workshop({ $, esc, toast, view, sc, R, rn, cam, V3, wires3, usb3, sol3, ray, setRay, store, part, sync, commit, get P() { return P; }, dirty: () => { dirty = true; }, marks, fly: v => fly(v), jump: v => { goal = null; Object.assign(view, v); camUpd(); },
+    replace() { P.parts.forEach(place); wires(); blobs(); marks(); dirty = true; }, offset(x, y) { off = [x, y]; resize(); }, bounds(q, m) { lim = q; dMax = m; }, enter() { if (openName) openP(openName); if (tool !== 'hand') setTool('hand'); sel = null; props(); btns(); }, leave() { sync(); props(); btns(); },
+    corner(q) { const x = q ? 250 : 0; sun.position.x = -50 + x; sun.target.position.x = 12 + x; sun.target.updateMatrixWorld(); light(); if (q && night) { hemi.intensity = 0.8; sun.intensity = 1.1; } } });
+  window.bench = { frame, ws, get sim() { return sim; }, get P() { return P; }, load: i => { load(make(EX[i])); start(); }, view, setTool, openP, fit, light: v => { night = +v; light(); }, pinW, part, cam };
   function boot() {
     const root = document.documentElement.dataset.theme; night = Math.min(2, Math.max(0, Number(store.get('night', root ? root === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches)) || 0)); const was = sane(store.get('last', null)); light(); resize(); hist();
     setProject(was && was.parts.length ? was : make(EX[0]), { fit: false }); fit(0.56, -66); if (goal) { Object.assign(view, goal); goal = null; camUpd(); } setTool('hand'); meterText(true); rn.setAnimationLoop(frame); if (document.fonts) document.fonts.ready.then(() => { dirty = true; lapT = 0; });

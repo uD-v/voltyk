@@ -21,7 +21,7 @@ const cleanLogin = v => { const s = typeof v === 'string' ? v.normalize('NFKC').
 const cleanPass = v => { if (typeof v !== 'string' || v.length < 8 || v.length > 200) bad('Пароль: щонайменше 8 знаків'); return v; };
 const cleanProject = d => {
   if (!d || typeof d !== 'object' || !Array.isArray(d.parts) || !Array.isArray(d.wires) || d.parts.length > 200 || d.wires.length > 400) bad('Це не схожа на схему структура');
-  return JSON.stringify({ name: String(d.name ?? '').slice(0, 80), parts: d.parts, wires: d.wires, solder: Array.isArray(d.solder) ? d.solder.slice(0, 2000) : [] });
+  return JSON.stringify({ name: String(d.name ?? '').slice(0, 80), parts: d.parts, wires: d.wires, solder: Array.isArray(d.solder) ? d.solder.slice(0, 2000) : [], ...(d.case && typeof d.case === 'object' && !Array.isArray(d.case) ? { case: d.case } : {}) });
 };
 
 export function createApp({ db, cfg, log = console }) {

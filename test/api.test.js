@@ -9,7 +9,7 @@ async function up(env = {}) {
   const client = () => { let cookie = ''; return async (method, path, body, headers = {}) => { const r = await fetch(base + path, { method, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body), headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), cookie, ...headers } }), sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0]; const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch { } return { s: r.status, j, t, h: r.headers, sc }; }; };
   return { client, base, db, close: () => new Promise(r => { server.close(() => { db.close(); r(); }); server.closeAllConnections(); }) };
 }
-const scheme = (name = 'Моя') => ({ name, parts: [{ id: 'a', type: 'led', x: 0, z: 0, r: 0, props: { c: 'red' } }], wires: [], solder: [], evil: 1 });
+const scheme = (name = 'Моя') => ({ name, parts: [{ id: 'a', type: 'led', x: 0, z: 0, r: 0, props: { c: 'red' } }], wires: [], solder: [], case: { shape: 'hex' }, evil: 1 });
 
 test('акаунт, схеми й межі доступу', async () => {
   const a = await up(), u = a.client(), v = a.client();
@@ -21,7 +21,7 @@ test('акаунт, схеми й межі доступу', async () => {
     const r = await u('POST', '/api/register', { login: 'Марко', password: 'довгийпароль' }); assert.equal(r.s, 200); assert.match(r.sc, /HttpOnly; SameSite=Lax/);
     assert.equal((await v('POST', '/api/register', { login: 'марко', password: 'довгийпароль' })).s, 409);
     assert.equal((await v('POST', '/api/register', { login: 'olena', password: 'іншийпароль' })).s, 200);
-    const p = (await u('POST', '/api/projects', scheme())).j.project; assert.equal((await u('POST', '/api/projects', scheme())).j.project.id, p.id, 'та сама назва перезаписує');
+    const p = (await u('POST', '/api/projects', scheme())).j.project; assert.equal((await u('POST', '/api/projects', scheme())).j.project.id, p.id, 'та сама назва перезаписує'); assert.equal((await u('GET', '/api/projects/' + p.id)).j.project.data.case.shape, 'hex');
     const g = (await u('GET', '/api/projects/' + p.id)).j.project; assert.equal(g.data.parts[0].type, 'led'); assert.equal('evil' in g.data, false);
     assert.equal((await v('GET', '/api/projects/' + p.id)).s, 404); assert.equal((await v('DELETE', '/api/projects/' + p.id)).s, 404); assert.equal((await v('GET', '/api/projects')).j.projects.length, 0);
     const { id } = (await u('POST', '/api/shares', scheme('Спільна'))).j; assert.equal((await a.client()('GET', '/api/shares/' + id)).j.data.name, 'Спільна'); assert.equal((await a.client()('POST', '/api/shares', scheme())).s, 401);

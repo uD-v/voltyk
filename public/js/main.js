@@ -5,7 +5,7 @@
   const fonts = Promise.all(['600 20px Onest', '800 20px Onest', '600 20px "JetBrains Mono"'].flatMap(f => [document.fonts.load(f, 'Схема'), document.fonts.load(f, 'LED')])).catch(() => { });
   try {
     await Promise.all([add('/vendor/three.min.js'), Promise.race([fonts, new Promise(r => setTimeout(r, 3000))])]);
-    for (const f of ['cpp', 'sim', 'examples', 'models', 'app']) await add(`/js/${f}.js`);
+    for (const f of ['cpp', 'sim', 'examples', 'models', 'case', 'shop', 'app']) await add(`/js/${f}.js`);
     document.getElementById('boot').remove();
   } catch (e) {
     console.error(e); const gl = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } })();
