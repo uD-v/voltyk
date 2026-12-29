@@ -501,7 +501,10 @@
         if (N.net(p, 0) === N.net(p, 1)) add(p, 'Обидві ніжки в одному ряду макетки: деталь закорочена сама на себе');
         else if (lone(p, a) || lone(p, b)) add(p, `Ніжка «${lone(p, a) ? a : b}» ні до чого не підключена`);
       }
-      if (p.type === 'led' && !lone(p, '+') && !lone(p, '−') && N.net(p, 0) !== N.net(p, 1) && ![...at(p, '+'), ...at(p, '−')].some(q => ['res', 'ldr', 'pot', 'ntc'].includes(q.p.type))) add(p, 'Немає резистора послідовно зі світлодіодом');
+      if (p.type === 'led' && !lone(p, '+') && !lone(p, '−') && N.net(p, 0) !== N.net(p, 1)) {
+        const ends = [N.net(p, 0), N.net(p, 1)], near = [...at(p, '+'), ...at(p, '−')].filter(q => ['res', 'ldr', 'pot', 'ntc'].includes(q.p.type)), side = q => DEFS[q.p.type].pins.every((_, i) => ends.includes(N.net(q.p, i)));
+        if (!near.some(q => !side(q))) add(p, near.length ? 'Резистор стоїть паралельно світлодіоду й не захищає його. Треба послідовно: плюс, резистор, світлодіод, мінус' : 'Немає резистора послідовно зі світлодіодом');
+      }
       for (const n of ['GND', 'VCC', d.mcu ? '' : '5V']) if (n in P && !d.mcu && !d.need && lone(p, n)) add(p, `Не підключено ${n}`);
       for (const n of ['SDA', 'SCL', 'SIG', 'DIN', 'OUT', 'TRIG', 'ECHO', 'IN']) if (n in P && !d.mcu && !d.need && p.type !== 'ne555' && lone(p, n)) add(p, `Сигнальний вивід ${n} ні до чого не підключений`);
       for (const n of d.need || []) if (lone(p, n)) add(p, `Не підключено ${n}`);

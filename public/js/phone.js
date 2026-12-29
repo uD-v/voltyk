@@ -29,7 +29,7 @@ body:has(.side:not(#p-case):not([hidden])) #p-case{display:none}
 #p-case{height:44dvh}.side.tall{height:calc(100dvh - var(--tb) - var(--st) - 72px)!important}
 .side>header{touch-action:none;position:relative;padding-top:16px}.side>header::before{content:"";position:absolute;left:50%;top:6px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--line)}
 .side.mini{height:auto!important}.side.mini>:not(header):not(.tabs){display:none!important}
-#prop{left:8px;right:8px;width:auto;bottom:calc(var(--tb) + 4px);max-height:42dvh}#prop:has(#how[open]){max-height:62dvh}#hud{bottom:calc(var(--tb) + 4px);width:calc(100vw - 16px)}
+#prop{left:8px;right:8px;width:auto;bottom:calc(var(--tb) + 4px);max-height:42dvh}#how{scroll-margin-top:48px}#prop:has(#how.open){max-height:62dvh}#hud{bottom:calc(var(--tb) + 4px);width:calc(100vw - 16px)}
 #toasts{left:8px;transform:none;top:calc(68px + var(--st));width:calc(100vw - 80px)}}
 @media ${P}{#exs{grid-template-columns:1fr 1fr;gap:8px}.ex div{padding:8px 10px 11px}.ex b{font-size:15px;line-height:1.2}.ex span{font-size:13px;line-height:1.3;display:block;margin-top:3px}dialog .body{padding:0 14px 18px}}
 @media ${L}{
@@ -48,7 +48,7 @@ html.kb-on .side:focus-within{top:calc(var(--vt) + var(--st) + 6px)!important;bo
   const cv = $('#view'), edit = t => t && t.closest && t.closest('input,textarea,select');
   cv.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); if (edit(document.activeElement)) document.activeElement.blur(); }, { passive: false });
   for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
-  document.addEventListener('selectstart', e => { const n = e.target.nodeType === 3 ? e.target.parentElement : e.target; if (!(edit(n) || n && n.closest && n.closest('#out,#err'))) e.preventDefault(); });
+  document.addEventListener('selectstart', e => { const n = e.target.nodeType === 3 ? e.target.parentElement : e.target; if (!(edit(n) || n && n.closest && n.closest('#out,#err,.cd'))) e.preventDefault(); });
   document.addEventListener('contextmenu', e => { if (matchMedia('(pointer:coarse)').matches && !edit(e.target)) e.preventDefault(); });
 
   /* решта кнопок ховається під «…» */

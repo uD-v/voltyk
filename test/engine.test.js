@@ -52,3 +52,18 @@ test('довідка про підключення є для кожної дет
   for (const [m, b] of Object.entries(I.BRD)) for (const n of [b.sda, b.scl, b.v3, ...b.an, ...b.pwm, ...b.io, ...Object.values(b.i2s || {})]) assert.ok(n in B.DEFS[m].pi, m + '.' + n);
   const P = B.make(B.EX.find(e => e.name === 'Голосовий асистент')), r = I.rows(P.parts.find(p => p.id === 'n'), P); assert.match(r.list.find(q => q.n === 'DIN').on.join(), /ESP32-S3 18/);
 });
+
+test('інструкція є до кожної деталі, а кожен приклад коду запускається на кожній платі', async () => {
+  await import('../public/js/info.js'); await import('../public/js/guide.js'); const G = globalThis.Guide; let n = 0;
+  for (const m of ['uno', 'nano', 'esp32', 'esp32s3', 'd1mini']) for (const t in B.DEFS) {
+    const P = { parts: [{ id: 'm', type: m, x: 0, z: 0, r: 0, props: { usb: 1 } }, ...(B.DEFS[t].mcu ? [] : [{ id: 'q', type: t, x: 60, z: 0, r: 0, props: { ...B.DEFS[t].def } }])], wires: [], solder: [], sv: 2 }, g = G.get(P.parts.at(-1), P);
+    assert.ok(g.how && g.steps.length && g.expect, t); assert.doesNotMatch(JSON.stringify(g), /undefined|NaN/, m + t); if (!g.code) continue; n++; P.parts[0].code = g.code; const s = new B.Sim(P); s.onSerial = () => { }; assert.ok(s.start(), m + ' ' + t + JSON.stringify(s.errs)); s.step(300);
+  }
+  assert.ok(n > 150);
+  const P = B.make(B.EX.find(e => e.name === 'Голосовий асистент')); assert.match(G.get(P.parts.find(p => p.id === 'n'), P).code, /strip\(COUNT, 18,/);
+});
+
+test('резистор паралельно світлодіоду помічає перевірка', () => {
+  const pi = (id, t, n) => [id, B.DEFS[t].pi[n]], mk = w => B.check({ parts: [{ id: 'm', type: 'esp32s3', x: 0, z: 0, r: 0, props: { usb: 1 } }, { id: 'l', type: 'led', x: 60, z: 0, r: 0, props: { c: 'red' } }, { id: 'r', type: 'res', x: 70, z: 0, r: 0, props: { r: 220 } }], solder: [], sv: 2, wires: w.map(([a, b], i) => ({ id: 'w' + i, a, b, c: '#000000', s: 0 })) }).map(c => c.m).join(), M = n => pi('m', 'esp32s3', n), L = n => pi('l', 'led', n), R = n => pi('r', 'res', n);
+  assert.match(mk([[M('3V3'), R('1')], [R('1'), L('+')], [R('2'), L('−')], [R('2'), M('GND')]]), /паралельно/); assert.equal(mk([[M('3V3'), R('1')], [R('2'), L('+')], [L('−'), M('GND')]]), '');
+});
