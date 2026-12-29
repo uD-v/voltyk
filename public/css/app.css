@@ -61,7 +61,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .pt b{display:block;font-weight:600;line-height:1.2}.pt span{font-size:13.500px;color:var(--soft);line-height:1.250;display:block}
 #p-code{right:12px;width:min(520px,calc(100vw - 16px))}
 #p-code header select{flex:1;min-height:40px;border-radius:9px;border:2px solid var(--line);background:var(--bg);font-weight:600;padding:0 8px}
-#ed{position:relative;flex:1 1 60%;overflow:auto;background:light-dark(#f6f8fc,#0b1730);border-block:1px solid var(--line);overscroll-behavior:contain}
+#ed{position:relative;flex:3 1 0;min-height:0;overflow:auto;background:light-dark(#f6f8fc,#0b1730);border-block:1px solid var(--line);overscroll-behavior:contain}
 #ed .in{position:relative;min-height:100%;min-width:max-content;padding-left:46px}
 #ed pre,#ed textarea{margin:0;font:14px/21px var(--mono);padding:10px 14px 40px 6px;white-space:pre;tab-size:2;font-variant-ligatures:none}
 #ed pre{pointer-events:none}
@@ -70,9 +70,9 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 #ln b{background:var(--red);color:#fff;border-radius:4px;padding:0 4px}
 .k{color:light-dark(#8a1fb0,#d59bff)}.n{color:light-dark(#a34a00,#ffb36b)}.s{color:light-dark(#0d7a42,#7fe0a4)}.c{color:light-dark(#6b7890,#8093b5)}.f{color:light-dark(#1c56a6,#8cb9ff)}
 #err{background:var(--red);color:#fff;padding:9px 14px;font-size:15px}
-#mon{flex:1 1 30%;display:flex;flex-direction:column}
+#mon{flex:2 1 0;min-height:min(180px,58%);display:flex;flex-direction:column}
 #mon .row{padding:6px 8px 4px 16px;justify-content:space-between}
-#out{flex:1;overflow:auto;margin:0;padding:4px 16px;font:14px/1.450 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+#out{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0;padding:4px 16px;font:14px/1.450 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 #mon form{display:flex;gap:6px;padding:8px}
 #mon input{flex:1;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px}
 #prop{position:fixed;right:12px;bottom:12px;width:min(310px,calc(100vw - 16px));padding:14px 16px;z-index:4}

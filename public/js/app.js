@@ -336,7 +336,9 @@
   let ct; src.oninput = () => { const p = part(brdId); if (!p) return; p.code = src.value; $('#err').hidden = true; paint(); clearTimeout(ct); ct = setTimeout(commit, 500); if (sim.running) footerSync('Перезапустити'); };
   src.onkeydown = e => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '  '); } else if (e.key === 'Enter' && !e.ctrlKey) { const i = src.selectionStart, l = src.value.slice(0, i).split('\n').pop(), ind = /^\s*/.exec(l)[0] + (/\{\s*$/.test(l) ? '  ' : ''); if (ind) { e.preventDefault(); document.execCommand('insertText', false, '\n' + ind); } } else if (e.key === 'Enter') { e.preventDefault(); stop(); start(); } else if (e.key === 'Escape') src.blur(); };
   $('#brd').onchange = e => { clearTimeout(ct); commit(); brdId = e.target.value; $('#err').hidden = true; codeOpen(); };
-  const out = $('#out'); let log = '', logD = false; function serial(p, s) { if (!+p.props.usb) return; log += s; if (log.length > 12000) log = log.slice(-9000); logD = true; } $('#clr').onclick = () => { log = ''; logD = true; dirty = true; };
+  // монітор тримається останнього рядка, доки ви самі не прокрутите вгору
+  const out = $('#out'); let stick = true; out.addEventListener('scroll', () => { if (out.clientHeight) stick = out.scrollHeight - out.scrollTop - out.clientHeight < 40; }); new ResizeObserver(() => { if (stick) out.scrollTop = out.scrollHeight; }).observe(out);
+  let log = '', logD = false; function serial(p, s) { if (!+p.props.usb) return; log += s; if (log.length > 12000) log = log.slice(-9000); logD = true; } $('#clr').onclick = () => { log = ''; logD = stick = true; dirty = true; };
   $('#snf').onsubmit = e => { e.preventDefault(); const p = part(brdId) || mcus()[0], v = $('#sni').value; if (p && !+p.props.usb) toast('USB-кабель від’єднано: плата не почує повідомлення'); else if (p && p.m) { p.m.rx += v + '\n'; $('#sni').value = ''; } else toast('Спершу запустіть схему'); };
 
   // пуск
@@ -450,7 +452,7 @@
     if (goal) { let m = 0; for (const k in goal) { const d = goal[k] - view[k]; view[k] += d * Math.min(1, dt * 7); m = Math.max(m, Math.abs(d) / (k === 'a' || k === 'e' ? 0.01 : 1)); } if (m < 0.1) { Object.assign(view, goal); goal = null; } camUpd(); }
     heatTick(performance.now()); if (smoke.length) smokeStep(dt); micTick(); ws.tick(dt);
     if (sim.running) { lag = Math.min(60, lag + dt * 1000); const t0 = performance.now(); while (lag >= 1) { sim.tick(); lag--; if (performance.now() - t0 > 14) { lag = 0; break; } } dirty = true; beep(); }
-    if (now - lt > 120) { lt = now; if (sim.meter) meterText(); else if (mtLast !== 'off') meterText(); if (sim.running) { live(); if (lesson) lessonTick(); } if (logD) { logD = false; const at = out.scrollHeight - out.scrollTop - out.clientHeight < 40; out.textContent = log; if (at) out.scrollTop = out.scrollHeight; } }
+    if (now - lt > 120) { lt = now; if (sim.meter) meterText(); else if (mtLast !== 'off') meterText(); if (sim.running) { live(); if (lesson) lessonTick(); } if (logD) { logD = false; const y = out.scrollTop; out.textContent = log; out.scrollTop = stick ? out.scrollHeight : y; } }
     if (dirty) { dirty = false; for (const p of P.parts) V3.get(p.id).upd(sim.running && !!p.s); laptop(now); shine(); rn.render(sc, cam); Phone.after(cv); }
   }
   // майстерня корпусів: у цьому режимі ті самі деталі й дроти стоять у коробці, а схема працює далі
