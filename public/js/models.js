@@ -324,13 +324,13 @@
       const at = Array.from({ length: N }, (_, i) => { const a = (A0 + i * 360 / N) * Math.PI / 180; return [Math.cos(a) * RL, Math.sin(a) * RL, -a]; });
       decal(g, 27, 27, 0.93, 'neo' + N, c => {
         c.translate(13.5, 13.5); c.strokeStyle = '#4b505a'; c.lineWidth = 0.11; const gap = d.pins.map(q => Math.atan2(q.z, q.x)).sort((a, b) => a - b); for (const r of [R0 + 0.2, R0 + 0.42, R1 - 0.42, R1 - 0.2]) gap.forEach((a, i) => { const e = i < gap.length - 1 ? gap[i + 1] : gap[0] + Math.PI * 2; c.beginPath(); c.arc(0, 0, r, a + 0.1, e - 0.1); c.stroke(); }); // доріжки оминають п'ятачки
-        at.forEach(([x, z, a]) => { c.save(); c.translate(x, z); c.rotate(-a); c.strokeStyle = '#e8eaee'; c.lineWidth = 0.08; c.strokeRect(-1.25, -1.3, 2.5, 2.6); c.restore(); });
-        d.pins.forEach(q => { const a = Math.atan2(q.z, q.x), L = { DIN: 'DI', DOUT: 'DO' }[q.n] || q.n; pad(c, q.x, q.z, 1.3, N > 16 ? 0.7 : 0.8, a - Math.PI / 2); txt(c, L, Math.cos(a) * (R0 + 0.42), Math.sin(a) * (R0 + 0.42), N > 16 ? 0.5 : 0.62, '#fff', 'center', a - Math.PI / 2, 700); });
-      }, 0, 0, 40); return neo(p, g, at);
+        d.pins.forEach(q => { const a = Math.atan2(q.z, q.x), r = Math.hypot(q.x, q.z), k = N > 16 ? 0.4 : 0.5, L = { DIN: 'DI', DOUT: 'DO' }[q.n] || q.n, dot = (w, f) => { c.fillStyle = f; c.beginPath(); c.arc(q.x, q.z, w, 0, 7); c.fill(); }; dot(k, '#c9982f'); dot(k - 0.07, '#f0cf6e'); dot(k * 0.42, '#0d0e11'); // п'ятачок з отвором, підпис поруч на вільному місці
+          const t = N > 16 ? (R0 + r - k) / 2 : (R0 + r - k) / 2 + 0.05; txt(c, L, Math.cos(a) * t, Math.sin(a) * t, N > 16 ? 0.62 : 0.8, '#fff', 'center', N > 16 ? a - Math.PI : a - Math.PI / 2, 800); });
+      }, 0, 0, 64); return neo(p, g, at);
   }
   function neo(p, g, at) { // корпус 5050: контакти, лінза, кристал
     const L = at.map(([x, z, a = 0]) => {
-      const k = new T.Group(); k.position.set(x, 0.9, z); k.rotation.y = a; g.add(k); for (const s of [-1, 1]) for (const t of [-0.62, 0.62]) box(k, 0.42, 0.42, 0.5, GOLD, t, 0, s * 0.98); box(k, 1.96, 0.62, 1.96, WHITE, 0, 0.04, 0);
+      const k = new T.Group(); k.position.set(x, 0.9, z); k.rotation.y = a; g.add(k); for (const s of [-1, 1]) for (const t of [-0.62, 0.62]) box(k, 0.42, 0.42, 0.2, GOLD, t, 0, s * 0.97); box(k, 1.96, 0.62, 1.96, WHITE, 0, 0.04, 0);
       const rim = cyl(k, 0.86, 0.02, M('#c9c5b8', 0.6), 0, 0.66, 0); rim.castShadow = false; const m = new T.MeshBasicMaterial({ color: '#e9e4d2' }), o = cyl(k, 0.79, 0.03, m, 0, 0.665, 0); o.castShadow = o.receiveShadow = false; const chip = box(k, 0.3, 0.01, 0.3, M('#4a4640', 0.5), 0, 0.697, 0); chip.castShadow = false; return [m, glow(g, x, 2, z, 7)]; });
     return { g, upd(r) { const px = r && p.s.on && p.s.px || []; L.forEach(([m, s], i) => { const c = px[i], k = c ? Math.max(...c) / 255 : 0; if (k > 0.01) { const a = c.map(v => Math.sqrt(v / 255)); m.color.setRGB(...a); s.material.color.setRGB(...a); } else m.color.set('#e9e4d2'); s.material.opacity = Math.min(0.85, Math.sqrt(k)); }); } };
   }

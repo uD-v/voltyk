@@ -85,6 +85,7 @@
       if (a > 1.2) c.warn(p, 'Коротке замикання: живлення з’єднано з GND майже напряму. Перевірте дроти');
     }
   };
+  const around = (r, l) => l.map(([n, a]) => ({ n, x: +(r * Math.cos(a * Math.PI / 180)).toFixed(3), z: +(r * Math.sin(a * Math.PI / 180)).toFixed(3) })); // виводи кільця рівно посередині між світлодіодами
   const bat = (name, desc, v, r, pins) => ({ name, desc, cat: 'power', pins: row(['+', '−'], pins[0], pins[1], pins[2] || 1), pinY: 2,
     stamp(p, c) { if (c.running) c.V(c.n(p, '+'), c.n(p, '−'), v, r); }, post(p, c) { if (!c.running) return; const i = c.n(p, '+') === -2 || c.n(p, '−') === -2 ? 0 : LOW(p.s, 'i', (v - (c.v(c.n(p, '+')) - c.v(c.n(p, '−')))) / r, 0.03); p.s.info = `${(i * 1000).toFixed(1)} мА`; if (i > 2.5) c.warn(p, 'Батарею закорочено: + з’єднано з − майже напряму'); } });
   const temp = range('t', 'Температура', -10, 60, 0.5, '°C'), hum = range('h', 'Вологість', 0, 100, 1, '%');
@@ -123,9 +124,9 @@
       note: p => p.props.src === 'mic' ? 'Звук обробляється лише у вашому браузері й нікуди не надсилається.' : 'L/R на GND: лівий канал, на VDD: правий.',
       stamp(p, c) { c.R(c.n(p, 'VDD'), c.n(p, 'GND'), 2300); }, post(p, c) { const g = c.v(c.n(p, 'GND')), v = LOW(p.s, 'vp', c.v(c.n(p, 'VDD')) - g, 0.004); p.s.on = v > 1.6; if (v < -1) c.warn(p, 'Живлення підключено навпаки: поміняйте VDD і GND'); if (v > 3.75) c.warn(p, `INMP441 живиться лише від 3,3 В, а отримав ${v.toFixed(1)}: згорить`); p.s.ch = c.n(p, 'L/R') !== -2 && c.v(c.n(p, 'L/R')) - g > 1.6 ? 'R' : 'L'; p.s.lvl = (p.s.lvl || 0) * 0.99; p.s.info = !p.s.on ? 'немає живлення' : p.s.used ? `слухає, ${p.s.ch === 'L' ? 'лівий' : 'правий'} канал` : 'скетч його не читає'; } },
     neo8: { name: 'Стрічка WS2812', desc: '8 кольорових світлодіодів', cat: 'light', pins: [['GND', -11, -1, 'g'], ['5V', -11, 1, 'v'], ['DIN', -11, 0], ['GND2', 11, -1, 'g'], ['5V2', 11, 1, 'v'], ['DOUT', 11, 0]].map(([n, x, z, b]) => ({ n, x, z, b })), pinY: 1, pads: true, neo: 8, ...mod('5V', 'GND', 120, 3.5) },
-    neo16: { name: 'Кільце WS2812', desc: '16 кольорових світлодіодів', cat: 'light', pins: [['GND', -4, 11], ['5V', -8, 8], ['DIN', 0, 12], ['DOUT', 4, 11]].map(([n, x, z]) => ({ n, x, z })), pinY: 1, pads: true, neo: 16, ring: [11.7, 101.25], ...mod('5V', 'GND', 80, 3.5) },
+    neo16: { name: 'Кільце WS2812', desc: '16 кольорових світлодіодів', cat: 'light', pins: around(12.35, [['GND', 112.5], ['5V', 135], ['DIN', 90], ['DOUT', 67.5]]), pinY: 1, pads: true, neo: 16, ring: [11.7, 101.25], ...mod('5V', 'GND', 80, 3.5) },
 
-    neo24: { name: 'Кільце WS2812, 24', desc: '24 кольорові світлодіоди, 66 мм', cat: 'light', pins: [['GND', -3, 11], ['5V', 3, 11], ['DIN', -6, 10], ['DOUT', 6, 10]].map(([n, x, z]) => ({ n, x, z })), pinY: 1, pads: true, neo: 24, ring: [11.6, 97.5], ...mod('5V', 'GND', 60, 3.5) },
+    neo24: { name: 'Кільце WS2812, 24', desc: '24 кольорові світлодіоди, 66 мм', cat: 'light', pins: around(12.35, [['GND', 105], ['5V', 75], ['DIN', 120], ['DOUT', 60]]), pinY: 1, pads: true, neo: 24, ring: [11.6, 97.5], ...mod('5V', 'GND', 60, 3.5) },
 
     lcd: { name: 'Екран LCD 1602', desc: '2 рядки по 16 знаків, I2C 0x27', cat: 'disp', pins: ['GND', 'VCC', 'SDA', 'SCL'].map((n, i) => ({ n, x: -17, z: i - 2 })), pinY: 2, i2c: [0x27, 0x3f], ...mod('VCC', 'GND', 220, 4) },
     oled: { name: 'Екран OLED 0,96″', desc: '128×64 точки, I2C 0x3C', cat: 'disp', plug: true, pins: row(['GND', 'VCC', 'SCL', 'SDA'], -1, -5), i2c: [0x3c, 0x3d], ...mod('VCC', 'GND', 300, 2.8) },
