@@ -64,6 +64,6 @@ test('інструкція є до кожної деталі, а кожен пр
 });
 
 test('резистор паралельно світлодіоду помічає перевірка', () => {
-  const pi = (id, t, n) => [id, B.DEFS[t].pi[n]], mk = w => B.check({ parts: [{ id: 'm', type: 'esp32s3', x: 0, z: 0, r: 0, props: { usb: 1 } }, { id: 'l', type: 'led', x: 60, z: 0, r: 0, props: { c: 'red' } }, { id: 'r', type: 'res', x: 70, z: 0, r: 0, props: { r: 220 } }], solder: [], sv: 2, wires: w.map(([a, b], i) => ({ id: 'w' + i, a, b, c: '#000000', s: 0 })) }).map(c => c.m).join(), M = n => pi('m', 'esp32s3', n), L = n => pi('l', 'led', n), R = n => pi('r', 'res', n);
+  const pi = (id, t, n) => [id, B.DEFS[t].pi[n]], mk = w => B.check({ parts: [{ id: 'm', type: 'esp32s3', x: 0, z: 0, r: 0, props: { usb: 1 }, code: 'void setup(){} void loop(){}' }, { id: 'l', type: 'led', x: 60, z: 0, r: 0, props: { c: 'red' } }, { id: 'r', type: 'res', x: 70, z: 0, r: 0, props: { r: 220 } }], solder: [], sv: 2, wires: w.map(([a, b], i) => ({ id: 'w' + i, a, b, c: '#000000', s: 0 })) }).map(c => c.m).join(), M = n => pi('m', 'esp32s3', n), L = n => pi('l', 'led', n), R = n => pi('r', 'res', n);
   assert.match(mk([[M('3V3'), R('1')], [R('1'), L('+')], [R('2'), L('−')], [R('2'), M('GND')]]), /паралельно/); assert.equal(mk([[M('3V3'), R('1')], [R('2'), L('+')], [L('−'), M('GND')]]), '');
 });
