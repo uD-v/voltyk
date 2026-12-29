@@ -10,6 +10,7 @@ body{position:fixed;inset:0;height:auto;touch-action:manipulation}
 input,textarea,#out,#err{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 #top{top:calc(12px + var(--st));left:calc(12px + var(--sl));right:calc(12px + var(--sr))}#tools{left:calc(12px + var(--sl))}
 #more{display:none}
+#prop{z-index:6}#prop .x{position:sticky;float:right;top:-6px;right:auto;margin:-8px -10px 0 0;background:var(--bg);z-index:2}#prop h2{padding-right:0}
 #lens{position:fixed;width:124px;height:124px;border-radius:50%;border:4px solid #fff;box-shadow:0 8px 30px #0a1a3370;pointer-events:none;z-index:8;background:#12233f}
 #inst{position:fixed;z-index:7;left:calc(8px + var(--sl));right:calc(8px + var(--sr));bottom:calc(var(--tb) + 8px);max-width:460px;margin:auto;padding:14px 16px}body:has(.side:not([hidden]),#prop:not([hidden]),#hud:not([hidden])) #inst{display:none}#inst b{display:block;font-size:17px;margin-bottom:3px}#inst .row{margin-top:11px}
 @media(pointer:coarse){#ed pre,#ed textarea{font-size:16px}#p-case input,#p-less input,dialog input,#mon input,#find,select{font-size:16px!important}
@@ -28,7 +29,7 @@ body:has(.side:not(#p-case):not([hidden])) #p-case{display:none}
 #p-case{height:44dvh}.side.tall{height:calc(100dvh - var(--tb) - var(--st) - 72px)!important}
 .side>header{touch-action:none;position:relative;padding-top:16px}.side>header::before{content:"";position:absolute;left:50%;top:6px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--line)}
 .side.mini{height:auto!important}.side.mini>:not(header):not(.tabs){display:none!important}
-#prop{left:8px;right:8px;width:auto;bottom:calc(var(--tb) + 4px);max-height:42dvh}#hud{bottom:calc(var(--tb) + 4px);width:calc(100vw - 16px)}
+#prop{left:8px;right:8px;width:auto;bottom:calc(var(--tb) + 4px);max-height:42dvh}#prop:has(#how[open]){max-height:62dvh}#hud{bottom:calc(var(--tb) + 4px);width:calc(100vw - 16px)}
 #toasts{left:8px;transform:none;top:calc(68px + var(--st));width:calc(100vw - 80px)}}
 @media ${P}{#exs{grid-template-columns:1fr 1fr;gap:8px}.ex div{padding:8px 10px 11px}.ex b{font-size:15px;line-height:1.2}.ex span{font-size:13px;line-height:1.3;display:block;margin-top:3px}dialog .body{padding:0 14px 18px}}
 @media ${L}{

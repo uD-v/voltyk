@@ -42,3 +42,13 @@ test('кожен дріт паяють окремо, перегрітий вив
   p.burn = [[...w.a]]; assert.match(say(), /перегріто/); const N = B.netlist(p), q = i => N.by.get(i[0]); assert.notEqual(N.net(q(w.a), w.a[1]), N.net(q(w.b), w.b[1]));
   const old = { ...B.make(B.EX.find(e => e.name === 'Паяний ліхтарик')), sv: undefined }; old.wires.forEach(v => { delete v.s; }); old.parts.forEach(v => { delete v.l; }); B.settle(old); assert.equal(B.check(old).length, 0);
 });
+
+test('довідка про підключення є для кожної деталі й кожного виводу', async () => {
+  await import('../public/js/info.js'); const I = globalThis.Info;
+  for (const t in B.DEFS) for (const m of ['uno', 'nano', 'esp32', 'esp32s3', 'd1mini']) {
+    const P = { parts: [{ id: 'm', type: m, x: 0, z: 0, r: 0, props: {} }, { id: 'q', type: t, x: 60, z: 0, r: 0, props: {} }], wires: [], solder: [] }, r = I.rows(P.parts[1], P);
+    for (const q of r.list) assert.ok(q.use || typeof q.text === 'string' && q.text.length > 3, t + '.' + q.n); assert.ok(r.list.length); assert.doesNotMatch(I.html(P.parts[1], P), /undefined|null|NaN/, t);
+  }
+  for (const [m, b] of Object.entries(I.BRD)) for (const n of [b.sda, b.scl, b.v3, ...b.an, ...b.pwm, ...b.io, ...Object.values(b.i2s || {})]) assert.ok(n in B.DEFS[m].pi, m + '.' + n);
+  const P = B.make(B.EX.find(e => e.name === 'Голосовий асистент')), r = I.rows(P.parts.find(p => p.id === 'n'), P); assert.match(r.list.find(q => q.n === 'DIN').on.join(), /ESP32-S3 18/);
+});

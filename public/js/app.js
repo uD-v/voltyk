@@ -287,6 +287,7 @@
   addEventListener('pointerup', () => { if (grab && typeof grab !== 'string') { drag = null; changed(); props(); } grab = null; });
   $('#plist').addEventListener('click', e => { const b = e.target.closest('.pt'); if (!b) return; if (tool !== 'hand') setTool('hand'); addPart(b.dataset.k); changed(); props(); if (Phone.small()) openP('parts'); });
 
+  let howOpen = !Phone.small();
   function props() {
     const el = $('#prop'), p = part(sel), w = !p && P.wires.find(x => x.id === sel), blocked = openName && openName !== 'parts' || (openName && Phone.small()); el.hidden = !(p || w) || !!blocked || !!ws && ws.on && !(ws.step === 4 && !Phone.small()); if (el.hidden) return;
     const X = '<button class="ic x" id="px" aria-label="Закрити"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
@@ -299,6 +300,9 @@
       if (d.mcu) $('#pc').onclick = () => { brdId = p.id; openP('code'); }; if (d.press) { const b = $('#pp'); b.onpointerdown = () => { p.s.down = true; dirty = true; }; b.onpointerup = b.onpointerleave = b.onblur = () => { p.s.down = false; dirty = true; }; b.onkeydown = e => { if (/Enter| /.test(e.key)) p.s.down = true; }; b.onkeyup = () => { p.s.down = false; }; } $('#pr').onclick = () => rotate(p); live();
     }
     if (p && (P.burn || []).some(b => b[0] === p.id)) { const b = document.createElement('button'); b.className = 'btn red'; b.style.cssText = 'margin-top:10px;width:100%'; b.textContent = DEFS[p.type].solder ? 'Відновити п’ятачки' : 'Замінити на нову'; b.onclick = () => { P.burn = P.burn.filter(x => x[0] !== p.id); changed(); props(); }; el.append(b); }
+    if (p) { // довідка про підключення
+      const h = document.createElement('details'); h.id = 'how'; h.open = howOpen; h.innerHTML = `<summary>Підключення</summary>${Info.html(p, P)}`; el.append(h); h.ontoggle = () => { if (h.open && !howOpen && Phone.small()) h.scrollIntoView({ block: 'start' }); howOpen = h.open; };
+      h.querySelectorAll('[data-pin]').forEach(b => { b.setAttribute('aria-pressed', 'false'); b.title = 'Показати вивід на столі'; b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; h.querySelectorAll('[data-pin]').forEach(x => x.setAttribute('aria-pressed', x === b && on)); hover = on ? [p.id, +b.dataset.pin] : null; marks(); }; }); }
     $('#pd').onclick = () => del(sel); $('#px').onclick = () => { sel = null; props(); marks(); };
   }
   // поле «число + одиниця»: показуємо в найбільшій одиниці, де значення не менше за 1
