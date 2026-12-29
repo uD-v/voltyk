@@ -189,6 +189,8 @@
       stamp(p, c) { const g = c.n(p, 'GND'); c.R(c.n(p, 'VCC'), g, 1e4); if (!p.s.on || (c.n(p, 'OE') !== -2 && p.s.oe)) return; for (let i = 0; i < 8; i++) c.V(c.n(p, 'Q' + i), g, (p.s.lat >> i) & 1 ? 5 : 0, 40); },
       post(p, c) { mod('VCC', 'GND', 0, 3).post(p, c); p.s.oe = c.v(c.n(p, 'OE')) > 2.5; } }
   };
+  // модулі-плати: місце контакту зверху, де п'ятачок і підпис, а не на кінчику ніжки знизу
+  for (const k of ['nano', 'esp32', 'esp32s3', 'd1mini', 'inmp441', 'max98357', 'oled']) DEFS[k].top = 2.12;
   for (const k in DEFS) { const d = DEFS[k]; d.id = k; if (d.mcu) { d.def = { usb: 1 }; d.props = [select('usb', 'USB-кабель', { 1: 'під’єднано до ноутбука', 0: 'від’єднано' })]; } d.pi = {}; d.pins.forEach((q, i) => { if (!(q.n in d.pi)) d.pi[q.n] = i; }); if (d.pinY === undefined) d.pinY = 0; }
 
   /* ---------- геометрія й з'єднання ---------- */

@@ -70,7 +70,7 @@
   }
   // виводи з дробовими координатами (клеми) в отвори не стають, до них ідуть лише дроти
   const air = q => q.x % 1 !== 0;
-  function pinW(p, i) { if (ws && ws.on) return ws.pin(p, i); const [x, z] = pinPos(p, i), d = DEFS[p.type]; return new T.Vector3(x, d.plug ? elev(p) + (d.pins[i].y || 0.1) : d.pinY, z); }
+  function pinW(p, i) { if (ws && ws.on) return ws.pin(p, i); const [x, z] = pinPos(p, i), d = DEFS[p.type]; return new T.Vector3(x, d.plug ? elev(p) + (d.pins[i].y || d.top || 0.1) : d.pinY, z); }
   const place = p => { const v = V3.get(p.id); if (v) { if (ws && ws.on) return ws.place(p, v.g); v.g.visible = true; for (const o of v.g.userData.hdr || []) o.visible = true; v.g.position.set(p.x, elev(p), p.z); v.g.rotation.set(0, -p.r * Math.PI / 2, 0); } };
   function dispose(g) { g.traverse(o => { if (o.isMesh && o.userData.own) o.geometry.dispose(); }); }
   function wireMesh(w) {
@@ -78,7 +78,7 @@
     const p = [a, a.clone().addScaledVector(up, 2.6), a.clone().lerp(b, 0.2).setY(Math.max(a.y, b.y) + h * 0.85 + k), a.clone().lerp(b, 0.8).setY(Math.max(a.y, b.y) + h * 0.85 + k), b.clone().addScaledVector(up, 2.6), b]; if (ws && ws.on) p.splice(0, p.length, ...ws.path(w));
     const m = MD.M(w.c, 0.45), t = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(p, false, 'centripetal'), Math.max(18, Math.min(60, Math.round(L * 1.3))), 0.3, 8), m); t.castShadow = true; t.receiveShadow = true; t.userData.own = true; g.add(t);
     for (const [e, id] of [[a, w.a[0]], [b, w.b[0]]]) { const pin = (e === a ? w.a : w.b)[1]; if (JT.has(id + '.' + pin) && !(w.s & (e === a ? 1 : 2))) { const o = MD.cyl(g, 0.14, 1.5, MD.M('#c87a3c', 0.35, 0.8), e.x + 0.45, e.y + 0.35, e.z + 0.3); o.rotation.z = 0.5; continue; } // голий кінець лише торкається припою
-      if (DEFS[part(id).type].pads || JT.has(id + '.' + (e === a ? w.a : w.b)[1])) { if (!DEFS[part(id).type].pads) continue; const o = new T.Mesh(dropG, TIN); o.position.copy(e); o.position.y -= 0.1; o.scale.set(1.3, 1.7, 1.3); g.add(o); continue; } const c = MD.box(g, 0.82, 2.4, 0.82, MD.M('#1b1c1f', 0.55), e.x, e.y + 0.25, e.z); c.castShadow = true; } g.traverse(o => o.userData.wid = w.id); return g;
+      if (DEFS[part(id).type].pads || JT.has(id + '.' + (e === a ? w.a : w.b)[1])) { if (!DEFS[part(id).type].pads) continue; const o = new T.Mesh(dropG, TIN); o.position.copy(e); o.position.y -= 0.1; o.scale.set(1.3, 1.7, 1.3); g.add(o); continue; } const c = MD.box(g, 0.82, 2.4, 0.82, MD.M('#1b1c1f', 0.55), e.x, e.y + (DEFS[part(id).type].top ? 1.25 : 0.25), e.z); c.castShadow = true; } g.traverse(o => o.userData.wid = w.id); return g;
   }
   function sync(full) {
     HM = holeMap(P.parts); if (ws && ws.on) ws.rebuild(); const ids = new Set(P.parts.map(p => p.id));
@@ -143,7 +143,7 @@
   let JT = new Set(); function wires(filter) { JT = joints(P); const ok = new Set(P.wires.map(w => w.id)); for (const [id, g] of W3) if (!ok.has(id)) { wires3.remove(g); dispose(g); W3.delete(id); } for (const w of P.wires) { if (typeof filter === 'function' && !filter(w)) continue; const o = W3.get(w.id); if (o) { wires3.remove(o); dispose(o); } const g = wireMesh(w); W3.set(w.id, g); wires3.add(g); } }
 
   /* позначки поверх: вибір, кінці дроту, щупи */
-  const ringG = new T.TorusGeometry(0.75, 0.14, 8, 24).rotateX(-Math.PI / 2), mk = (c, o = 1) => new T.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: o });
+  const ringG = new T.TorusGeometry(0.62, 0.11, 8, 24).rotateX(-Math.PI / 2), mk = (c, o = 1) => new T.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: o });
   const MK = { hover: mk('#f3c93a'), good: mk('#35d06a'), bad: mk('#ff8a7a'), sel: new T.LineBasicMaterial({ color: '#f3c93a', depthTest: false, transparent: true }) };
   const ring = (v, m) => { const o = new T.Mesh(ringG, m); o.position.copy(v); o.position.y += 0.15; o.renderOrder = 9; return o; };
   let hover = null, tmpWire = null;

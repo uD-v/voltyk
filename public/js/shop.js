@@ -54,7 +54,7 @@
       const lid = k.on === 'lid', dy = asm ? asm.y(p.id) : 0; m2.compose(new T.Vector3(k.x / U, (lid ? k.y - pl.yL : k.y) / U + dy, (lid ? k.z - hz : k.z) / U), qA.setFromEuler(k.eu ? eA.set(...k.eu) : eA.set(k.tilt ? -Math.PI / 2 : 0, -k.r * Math.PI / 2, 0)), one); return out.multiplyMatrices(lid ? lidG.matrixWorld : k.on === 'deck' ? deckG.matrixWorld : boxG.matrixWorld, m2);
     }
     const world = (p, x, y, z) => new T.Vector3(x, y, z).applyMatrix4(mat(p, m1));
-    const pin = (p, i) => { const q = DEFS[p.type].pins[i]; return world(p, q.x, DEFS[p.type].plug ? q.y || 0.1 : DEFS[p.type].pinY, q.z); };
+    const pin = (p, i) => { const q = DEFS[p.type].pins[i]; return world(p, q.x, DEFS[p.type].plug ? q.y || DEFS[p.type].top || 0.1 : DEFS[p.type].pinY, q.z); };
     function place(p, g) { mat(p, m1).decompose(g.position, g.quaternion, g.scale); g.visible = !asm || asm.show(p.id); const k = pl.pos.get(p.id); for (const o of g.userData.hdr || []) o.visible = !(pl.kit && k); }
     function path(w) { // дріт у коробці йде низько, щоб кришка закрилась
       const P = c.part, a = pin(P(w.a[0]), w.a[1]), b = pin(P(w.b[0]), w.b[1]);
