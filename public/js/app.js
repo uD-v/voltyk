@@ -201,7 +201,7 @@
   const ray = new T.Raycaster(), nd = new T.Vector2(), pl = new T.Plane(new T.Vector3(0, 1, 0), 0), hitV = new T.Vector3();
   const setRay = e => { nd.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(nd, cam); };
   const onPlane = (e, y) => { setRay(e); pl.constant = -y; return ray.ray.intersectPlane(pl, hitV) ? hitV.clone() : null; };
-  function pick(e) { setRay(e); const h = ray.intersectObjects(ws && ws.on ? [parts3, wires3, usb3, ws.boxG] : [parts3, wires3, usb3], true).find(o => o.object.visible && o.object.type === 'Mesh'); return h && (h.object.userData.wid || h.object.userData.pid) && (h.object.userData.wid ? { w: h.object.userData.wid, d: h.distance } : { p: h.object.userData.pid, d: h.distance }); }
+  function pick(e) { setRay(e); const h = ray.intersectObjects(ws && ws.on ? [parts3, wires3, usb3, ws.boxG] : [parts3, wires3, usb3], true).find(o => o.object.visible && o.object.type === 'Mesh' && !(ws && ws.on && ws.step === 1 && !o.object.userData.pid && !o.object.userData.solid)); return h && (h.object.userData.wid || h.object.userData.pid) && (h.object.userData.wid ? { w: h.object.userData.wid, d: h.distance } : { p: h.object.userData.pid, d: h.distance }); }
   function pickRoom(e) { setRay(e); const h = ray.intersectObjects(sc.children, true).find(o => o.object.isMesh); return h && h.object.userData.hot; }
   const pv = new T.Vector3();
   function pickPin(e, max = e.pointerType === 'touch' ? 26 : 15, only) {
@@ -220,7 +220,7 @@
     if (e.button !== 0) return;
     if (tool === 'iron' || tool === 'pump') { const n = pickPin(e, undefined, true); if (n) { orb.sol = n; if (tool === 'iron') warm(n); else suck(n); } return; }
     if (tool === 'wire' || tool === 'meter') { const n = pickPin(e); if (n) { orb.pin = n; if (tool === 'wire' && !wireA) { wireA = n; orb.started = true; marks(); } } return; }
-    const h = pick(e); if (ws && ws.on && !sim.running && ws.grab(e, h)) return; if (!h) return; orb.hit = h; const p = h.p && part(h.p); if (!p) return; const d = DEFS[p.type];
+    const h = pick(e); if (ws && ws.on && ws.grab(e, h)) return; if (!h) return; orb.hit = h; const p = h.p && part(h.p); if (!p) return; const d = DEFS[p.type];
     if (sim.running && d.press) { press = p; p.s.down = true; orb = null; return; }
     if (sim.running && d.turn) { turn = { p, y: e.clientY, x: e.clientX, v: p.props[d.turn] }; }
     if (!(ws && ws.on)) beginDrag(p, e, false);

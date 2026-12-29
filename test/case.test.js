@@ -46,6 +46,11 @@ test('готові корпуси: замкнені, без помилок, ша
   assert.equal(pl.pos.size, 5); assert.deepEqual(box('base'), [-50, 50, 0, 28, -50, 50]); assert.deepEqual(box('deck').slice(2, 4), [21, 26.4]); assert.deepEqual(box('lid').slice(2, 4), [24.5, 42]); assert.deepEqual(box('win'), [-34.8, 34.8, 40.4, 42, -34.8, 34.8]);
 });
 
+test('шайба: дрібну деталь можна переставити, але не на зайняте місце', () => {
+  const mk = at => { const p = proj('Голосовий асистент', { kit: 'puck', at: { x0: at } }); p.parts.push({ id: 'x0', type: 'cap', x: 60, z: 40, r: 0, props: {} }); return K.plan(p); }, ok = mk({ x: -28, z: 5, r: 0 }), bad = mk({ x: 0, z: 20, r: 0 });
+  assert.equal(ok.cl.find(c => c.id === 'x0').x, -28); assert.deepEqual(ok.issues.filter(i => i.sev), []); assert.ok(bad.issues.some(i => i.id === 'x0' && i.sev)); assert.ok(!ok.cl.find(c => c.type === 'esp32s3').free);
+});
+
 test('матове кільце й своя форма', () => {
   const pl = K.plan(proj('Веселкове кільце', { shape: 'box', dif: 1 })); assert.equal(pl.glow.length, 1); assert.ok(pl.prt.win); for (const s of [...pl.lidS, ...pl.prt.win.s]) assert.ok(closed(s));
   const own = K.plan(proj('Паяна мелодія', { shape: 'own', pts: [[-0.5, 0.5], [0.3, -0.5], [0.5, -0.5], [0.5, 0.15]] })); assert.ok(own.w <= 220 && own.d <= 220); assert.deepEqual(own.issues.filter(i => i.sev), []);
