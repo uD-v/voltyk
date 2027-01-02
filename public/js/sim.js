@@ -199,6 +199,13 @@
   const pinPos = (p, i) => { const q = DEFS[p.type].pins[i], [x, z] = rot(q.x, q.z, p.r); return [p.x + x, p.z + z]; };
   function holeMap(parts) { const m = new Map(); for (const p of parts) if (DEFS[p.type].board) DEFS[p.type].pins.forEach((q, i) => { const [x, z] = pinPos(p, i); m.set(x + ',' + z, { p, i }); }); return m; }
   const plugged = (p, hm) => DEFS[p.type].plug && DEFS[p.type].pins.some((q, i) => { const [x, z] = pinPos(p, i); return hm.has(x + ',' + z); });
+  // у кожен отвір макетки влазить один вивід: або ніжка, або кінець дроту. Повертає координати зайнятих отворів (skip: деталь, яку не рахуємо)
+  function busyHoles(proj, skip) {
+    const hm = holeMap(proj.parts), by = new Map(proj.parts.map(p => [p.id, p])), k = new Set(), solid = key => { const h = hm.get(key); return h && !DEFS[h.p.type].solder; };
+    for (const p of proj.parts) if (p.id !== skip && DEFS[p.type].plug) DEFS[p.type].pins.forEach((q, i) => { if (q.x % 1 !== 0) return; const key = pinPos(p, i).join(); if (solid(key)) k.add(key); });
+    for (const w of proj.wires) for (const e of [w.a, w.b]) { const q = by.get(e[0]); if (q && DEFS[q.type].board && !DEFS[q.type].solder) k.add(pinPos(q, e[1]).join()); }
+    return k;
+  }
 
   const joints = proj => { const s = new Set(); for (const [id, i, j] of proj.solder || []) { s.add(id + '.' + i); if (j >= 0) s.add(id + '.' + j); } return s; };
 
@@ -517,5 +524,5 @@
     if (sim) for (const w of sim.warns.values()) r.push(w);
     return r;
   }
-  G.Bench = { bands, realR, fmtC, DEFS, CATS, Sim, HOST, hostOf, rot, pinPos, holeMap, plugged, netlist, joints, settle, contacts, check, fmtR, pinName };
+  G.Bench = { bands, realR, fmtC, DEFS, CATS, Sim, HOST, hostOf, rot, pinPos, holeMap, busyHoles, plugged, netlist, joints, settle, contacts, check, fmtR, pinName };
 })(typeof window !== 'undefined' ? window : globalThis);

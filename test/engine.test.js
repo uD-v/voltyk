@@ -67,3 +67,15 @@ test('резистор паралельно світлодіоду поміча�
   const pi = (id, t, n) => [id, B.DEFS[t].pi[n]], mk = w => B.check({ parts: [{ id: 'm', type: 'esp32s3', x: 0, z: 0, r: 0, props: { usb: 1 }, code: 'void setup(){} void loop(){}' }, { id: 'l', type: 'led', x: 60, z: 0, r: 0, props: { c: 'red' } }, { id: 'r', type: 'res', x: 70, z: 0, r: 0, props: { r: 220 } }], solder: [], sv: 2, wires: w.map(([a, b], i) => ({ id: 'w' + i, a, b, c: '#000000', s: 0 })) }).map(c => c.m).join(), M = n => pi('m', 'esp32s3', n), L = n => pi('l', 'led', n), R = n => pi('r', 'res', n);
   assert.match(mk([[M('3V3'), R('1')], [R('1'), L('+')], [R('2'), L('−')], [R('2'), M('GND')]]), /паралельно/); assert.equal(mk([[M('3V3'), R('1')], [R('2'), L('+')], [L('−'), M('GND')]]), '');
 });
+test('в отворі макетки один вивід: ніжка чи дріт, не разом', () => {
+  const D = B.DEFS;
+  for (const ex of B.EX) { // у готових схемах жоден отвір не займають двоє
+    const p = B.make(ex), hm = B.holeMap(p.parts), seen = new Map(), add = (k, who) => seen.set(k, [...(seen.get(k) || []), who]);
+    for (const q of p.parts) if (D[q.type].plug) D[q.type].pins.forEach((pin, i) => { const k = B.pinPos(q, i).join(), h = hm.get(k); if (pin.x % 1 === 0 && h && !D[h.p.type].solder) add(k, q.id + '.' + i); });
+    for (const w of p.wires) for (const e of [w.a, w.b]) { const q = p.parts.find(x => x.id === e[0]); if (q && D[q.type].board && !D[q.type].solder) add(B.pinPos(q, e[1]).join(), 'дріт ' + w.id); }
+    assert.deepEqual([...seen].filter(([, v]) => v.length > 1), [], ex.name);
+  }
+  const p = B.make(B.EX[0]), busy = B.busyHoles(p), led = p.parts.find(q => q.type === 'led'), [x, z] = B.pinPos(led, 0);
+  assert.ok(busy.has(x + ',' + z), 'ніжка світлодіода займає свій отвір');
+  assert.ok(!B.busyHoles(p, led.id).has(x + ',' + z), 'без цієї деталі отвір вільний');
+});

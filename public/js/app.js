@@ -1,7 +1,7 @@
 // Сцена, інструменти, панелі.
 {
   'use strict';
-  const T = THREE, { DEFS, CATS, Sim, joints, settle, contacts, pinPos, rot, holeMap, plugged, netlist, check, make, EX, LESSONS, DEFAULT } = Bench, MD = Models;
+  const T = THREE, { DEFS, CATS, Sim, joints, settle, contacts, pinPos, rot, holeMap, busyHoles, plugged, netlist, check, make, EX, LESSONS, DEFAULT } = Bench, MD = Models;
   const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const store = { get(k, d) { try { const v = localStorage.getItem('voltyk.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('voltyk.' + k, JSON.stringify(v)); } catch { } } };
 
@@ -119,7 +119,10 @@
   // розплавлений припій бере всі дроти й ніжки, що торкаються цього місця
   const same = (e, n) => e[0] === n[0] && e[1] === n[1], MAXW = 4;
   function grip(n) { for (const w of P.wires) { if (same(w.a, n)) w.s |= 1; if (same(w.b, n)) w.s |= 2; } if (pcbP(n[0])) for (const p of P.parts) if (DEFS[p.type].plug) DEFS[p.type].pins.forEach((_, i) => { const h = HM.get(pinPos(p, i).join()); if (h && h.p.id === n[0] && h.i === n[1] && !(p.l ||= []).includes(i)) p.l.push(i); }); }
-  function roomy(n) { if (DEFS[part(n[0]).type].board && !pcbP(n[0])) return true; if (P.wires.filter(w => same(w.a, n) || same(w.b, n)).length < MAXW) return true; toast(`На виводі «${pinText(n).replace(/, не припаяно$/, '')}» уже ${MAXW} дроти, більше не втримається. Розведіть їх на макетці або платі під пайку`, true); return false; }
+  // у отвір макетки влазить один вивід: ніжка чи кінець дроту
+  const OCCUPIED = 'В отворі вже стоїть ніжка чи дріт, а тримає він лише один вивід. Візьміть інший отвір у цьому ж стовпчику чи ряду шини';
+  const clashes = t => { const busy = busyHoles(P, t.id); return DEFS[t.type].pins.some((q, i) => q.x % 1 === 0 && busy.has(pinPos(t, i).join())); };
+  function roomy(n) { if (DEFS[part(n[0]).type].board && !pcbP(n[0])) { if (!busyHoles(P).has(pinPos(part(n[0]), n[1]).join())) return true; toast(OCCUPIED, true); return false; } if (P.wires.filter(w => same(w.a, n) || same(w.b, n)).length < MAXW) return true; toast(`На виводі «${pinText(n).replace(/, не припаяно$/, '')}» уже ${MAXW} дроти, більше не втримається. Розведіть їх на макетці або платі під пайку`, true); return false; }
   // паяльник гріє місце, доки його тримають: рано забрали, і припій не розтанув; перетримали, і п'ятачок відшарувався
   let heat = null; const SOFT = /^(led|rgb|npn|mos|lm35|dht|inmp441|neo8|neo16|neo24|oled|ne555|hc595|ntc|ldr|diode)$/;
   function warm(n) {
@@ -193,7 +196,7 @@
     p.x = cx; p.z = cz;
   }
   function addPart(type, at) { const d = DEFS[type], p = { id: newId(), type, x: 0, z: 0, r: 0, props: { ...(d.def || {}) } }; if (d.mcu) p.code = DEFAULT; if (at) [p.x, p.z] = at; else autoPlace(p); P.parts.push(p); sel = p.id; return p; }
-  function rotate(p) { if (fixed(p)) { toast('Деталь припаяна. Спершу зніміть припій відсосом'); return; } const had = plugged(p, HM); const c = foot(p), cx = (c[0] + c[1]) / 2, cz = (c[2] + c[3]) / 2; p.r = (p.r + 1) & 3; if (!had) { const f = foot(p); p.x += Math.round(cx - (f[0] + f[1]) / 2); p.z += Math.round(cz - (f[2] + f[3]) / 2); } changed(w => w.a[0] === p.id || w.b[0] === p.id || true); }
+  function rotate(p) { if (fixed(p)) { toast('Деталь припаяна. Спершу зніміть припій відсосом'); return; } const had = plugged(p, HM); if (had && clashes({ ...p, r: (p.r + 1) & 3 })) { toast(OCCUPIED, true); return; } const c = foot(p), cx = (c[0] + c[1]) / 2, cz = (c[2] + c[3]) / 2; p.r = (p.r + 1) & 3; if (!had) { const f = foot(p); p.x += Math.round(cx - (f[0] + f[1]) / 2); p.z += Math.round(cz - (f[2] + f[3]) / 2); } changed(w => w.a[0] === p.id || w.b[0] === p.id || true); }
   const COL = ['#d8322b', '#22252b', '#f2b90f', '#1f9d55', '#2f6fd6', '#ee7a22', '#8a4fc7', '#e9ebee']; let ci = 2;
   function wireColor(a, b) { const N = netlist(P), n = [N.net(part(a[0]), a[1]), N.net(part(b[0]), b[1])]; for (const p of P.parts) { const d = DEFS[p.type]; if (!d.mcu && d.cat !== 'power') continue; d.pins.forEach((q, i) => { if (!n.includes(N.net(p, i))) return; if (/^GND|−/.test(q.n)) n.gnd = 1; if (/^(5V|3V3|\+|VIN)$/.test(q.n)) n.vcc = 1; }); } if (n.gnd) return COL[1]; if (n.vcc) return COL[0]; ci = ci >= 6 ? 2 : ci + 1; return COL[ci]; }
 
@@ -212,7 +215,7 @@
   const lens = e => { if (Phone.lens(e && (drag && drag.on || orb && (orb.sol || orb.pin)) ? e : null)) dirty = true; };
   let drag = null, orb = null, press = null, turn = null; const ptr = new Map();
   function beginDrag(p, e, on) { const y = DEFS[p.type].plug ? 3.3 : 0, h = onPlane(e, y); if (!h) return; const group = [p]; if (DEFS[p.type].board) P.parts.forEach(q => { if (q !== p && DEFS[q.type].plug && DEFS[q.type].pins.some((_, i) => { const o = HM.get(pinPos(q, i).join()); return o && o.p === p; })) group.push(q); }); drag = { p, y, ox: p.x - h.x, oz: p.z - h.z, sx: e.clientX, sy: e.clientY, on, group, ids: new Set(group.map(q => q.id)) }; }
-  function moveDrag(e) { const h = onPlane(e, drag.y); if (!h) return; const x = Math.max(-46, Math.min(70, Math.round(h.x + drag.ox))), z = Math.max(-33, Math.min(33, Math.round(h.z + drag.oz))), dx = x - drag.p.x, dz = z - drag.p.z; if (!dx && !dz) return; drag.group.forEach(q => { q.x += dx; q.z += dz; }); HM = holeMap(P.parts); P.parts.forEach(place); wires(w => drag.ids.has(w.a[0]) || drag.ids.has(w.b[0])); if (P.solder && P.solder.length) blobs(); if (drag.group.some(q => DEFS[q.type].mcu)) cables(); marks(); }
+  function moveDrag(e) { const h = onPlane(e, drag.y); if (!h) return; const x = Math.max(-46, Math.min(70, Math.round(h.x + drag.ox))), z = Math.max(-33, Math.min(33, Math.round(h.z + drag.oz))), dx = x - drag.p.x, dz = z - drag.p.z; if (!dx && !dz) return; if (DEFS[drag.p.type].plug && clashes({ ...drag.p, x, z })) { if (!drag.warned) toast(OCCUPIED, true); drag.warned = true; return; } drag.warned = false; drag.group.forEach(q => { q.x += dx; q.z += dz; }); HM = holeMap(P.parts); P.parts.forEach(place); wires(w => drag.ids.has(w.a[0]) || drag.ids.has(w.b[0])); if (P.solder && P.solder.length) blobs(); if (drag.group.some(q => DEFS[q.type].mcu)) cables(); marks(); }
   cv.addEventListener('pointerdown', e => {
     audio(); cv.focus({ preventScroll: true }); ptr.set(e.pointerId, e); cv.setPointerCapture(e.pointerId); goal = null;
     if (ptr.size === 2) { if (press) press.s.down = false; const mv = drag && drag.on; heat = null; if (ws && ws.dragging) ws.drop(); drag = press = turn = null; wireA = orb && orb.started ? null : wireA; tmpWire = null; if (mv) changed(); lens(null); showTip(e, null); hud(); const [a, b] = [...ptr.values()]; orb = { two: true, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; return; }
