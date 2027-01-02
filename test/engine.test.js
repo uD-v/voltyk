@@ -79,3 +79,7 @@ test('в отворі макетки один вивід: ніжка чи дрі
   assert.ok(busy.has(x + ',' + z), 'ніжка світлодіода займає свій отвір');
   assert.ok(!B.busyHoles(p, led.id).has(x + ',' + z), 'без цієї деталі отвір вільний');
 });
+test('ESP32-S3 DevKitC: ряди виводів на 1 дюйм (10 отворів), тож на макетці вільний лише один крайній ряд', () => {
+  const z = B.DEFS.esp32s3.pins.map(q => q.z);
+  assert.equal(Math.max(...z) - Math.min(...z), 10);
+});
